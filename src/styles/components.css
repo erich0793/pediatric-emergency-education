@@ -9,7 +9,7 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  column-gap: var(--space-4); /* 再寬一點，360px 的手機就會換成兩行 */
+  column-gap: var(--space-4);
   padding-block: var(--space-2);
 }
 
@@ -31,6 +31,18 @@
   flex: none;
   width: 1.75rem;
   height: 1.75rem;
+}
+
+/* 每種手機的字型寬度不同，小螢幕要留出餘裕，網站名稱與選單才能排在同一行 */
+@media (max-width: 24rem) {
+  .site-name {
+    font-size: 1rem;
+  }
+
+  .site-name svg {
+    width: 1.5rem;
+    height: 1.5rem;
+  }
 }
 
 .site-nav ul {
