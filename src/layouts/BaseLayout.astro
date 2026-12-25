@@ -1,0 +1,97 @@
+---
+import '../styles/tokens.css';
+import '../styles/base.css';
+import '../styles/components.css';
+import { contentModes, resolveContentMode, REVIEW_WATERMARK } from '../config/content-mode.ts';
+import { site } from '../config/site.ts';
+import { toAbsoluteUrl, toPath } from '../lib/url.ts';
+import SiteFooter from '../components/SiteFooter.astro';
+import SiteHeader from '../components/SiteHeader.astro';
+
+interface Props {
+  /** 頁面名稱；首頁不填 */
+  title?: string;
+  description?: string;
+  /** 站內路徑，例如 /about/ */
+  route: string;
+  type?: 'website' | 'article';
+  /** 不讓搜尋引擎收錄，例如 404 頁 */
+  noindex?: boolean;
+  structuredData?: object;
+}
+
+const {
+  title,
+  description = site.description,
+  route,
+  type = 'website',
+  noindex = false,
+  structuredData,
+} = Astro.props;
+
+const mode = resolveContentMode();
+const isReview = contentModes[mode].showUnapproved;
+const fullTitle = title ? `${title}｜${site.name}` : `${site.name}｜${site.tagline}`;
+const url = toAbsoluteUrl(route);
+---
+
+<!doctype html>
+<html lang={site.language}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{isReview ? `【待審稿】${fullTitle}` : fullTitle}</title>
+    <meta name="description" content={description} />
+    <meta name="author" content={site.author} />
+    <meta name="theme-color" content="#fbf8f1" />
+    <meta name="format-detection" content="telephone=no" />
+    <meta name="referrer" content="same-origin" />
+    {
+      noindex || mode !== 'production' ? (
+        <meta name="robots" content="noindex" />
+      ) : (
+        <link rel="canonical" href={url} />
+      )
+    }
+    <link rel="icon" href={toPath('/favicon.svg')} type="image/svg+xml" />
+    <link rel="apple-touch-icon" href={toPath('/apple-touch-icon.png')} />
+    <link
+      rel="alternate"
+      type="application/rss+xml"
+      title={site.name}
+      href={toPath('/rss.xml')}
+    />
+
+    <meta property="og:site_name" content={site.name} />
+    <meta property="og:locale" content={site.openGraphLocale} />
+    <meta property="og:type" content={type} />
+    <meta property="og:title" content={title ?? site.name} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={url} />
+    <meta property="og:image" content={toAbsoluteUrl('/og-image.png')} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content={`${site.name}：${site.tagline}`} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <slot name="head" />
+
+    {
+      structuredData && (
+        <script
+          is:inline
+          type="application/ld+json"
+          set:html={JSON.stringify(structuredData).replaceAll('<', '\\u003c')}
+        />
+      )
+    }
+  </head>
+  <body>
+    <a class="skip-link" href="#main">跳到主要內容</a>
+    {isReview && <p class="review-banner">{REVIEW_WATERMARK}</p>}
+    <SiteHeader route={route} />
+    <main id="main" class="container" tabindex="-1">
+      <slot />
+    </main>
+    <SiteFooter />
+  </body>
+</html>

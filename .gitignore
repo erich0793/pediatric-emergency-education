@@ -155,3 +155,15 @@ vite.config.ts.timestamp-*
 .nx/cache
 .nx/workspace-data
 .nx/migrate-runs
+
+# ── 本專案新增 ─────────────────────────────────────────────
+# 私人審稿工作區：待審醫學草稿、審稿資料與敏感詞清單，絕對不可提交。
+/private
+
+# 審稿預覽與測試用的建置輸出
+/dist-*/
+
+# 測試輸出
+/test-results/
+/playwright-report/
+/lighthouse-reports/

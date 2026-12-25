@@ -1,0 +1,34 @@
+---
+import { site } from '../config/site.ts';
+import { toPath } from '../lib/url.ts';
+
+const links = [
+  { route: '/articles/', label: '疾病列表' },
+  { route: '/about/', label: `關於 ${site.author}` },
+  { route: '/disclaimer/', label: '使用聲明' },
+  { route: '/privacy/', label: '隱私說明' },
+];
+---
+
+<footer class="site-footer">
+  <div class="container">
+    <section class="callout callout--reminder" aria-labelledby="site-notice">
+      <h2 class="callout__title" id="site-notice">使用本站請留意</h2>
+      <p>{site.careNotice}</p>
+      <p>
+        {site.independenceNotice}<a href={toPath('/disclaimer/')}>閱讀完整的使用聲明</a>
+      </p>
+    </section>
+    <nav aria-label="網站資訊">
+      <ul>
+        {
+          links.map((link) => (
+            <li>
+              <a href={toPath(link.route)}>{link.label}</a>
+            </li>
+          ))
+        }
+      </ul>
+    </nav>
+  </div>
+</footer>

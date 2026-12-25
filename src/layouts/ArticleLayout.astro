@@ -1,0 +1,113 @@
+---
+import '../styles/article.css';
+import Icon from '../components/Icon.astro';
+import ReferenceList from '../components/ReferenceList.astro';
+import ShareDialog from '../components/ShareDialog.astro';
+import { articleSections, DANGER_SECTION_ID } from '../config/article-sections.ts';
+import { getCategory } from '../config/categories.ts';
+import { toPlainText } from '../lib/articles/body-rules.ts';
+import type { ArticleEntry } from '../lib/articles/published.ts';
+import { reviewStatusLabels } from '../lib/articles/schema.ts';
+import { formatDate, readingMinutes, toTimestamp } from '../lib/format.ts';
+import { articleStructuredData } from '../lib/structured-data.ts';
+import { articleRoute, toPath } from '../lib/url.ts';
+import BaseLayout from './BaseLayout.astro';
+
+interface Props {
+  article: ArticleEntry;
+}
+
+const { article } = Astro.props;
+const { data } = article;
+const category = getCategory(data.category);
+const keyPointMinutes = readingMinutes(data.keyPoints.join(''));
+const totalMinutes = readingMinutes(data.keyPoints.join('') + toPlainText(article.body ?? ''));
+---
+
+<BaseLayout
+  title={`${data.title}（${data.englishTitle}）`}
+  description={data.summary}
+  route={articleRoute(data.slug)}
+  type="article"
+  structuredData={articleStructuredData(article)}
+>
+  <Fragment slot="head">
+    <meta property="article:published_time" content={toTimestamp(data.createdAt)} />
+    <meta property="article:modified_time" content={toTimestamp(data.updatedAt)} />
+    <meta property="article:section" content={category.name} />
+  </Fragment>
+
+  <article class="article-layout">
+    <header class="article-header">
+      <a class="article-header__category" href={toPath(`/articles/#${category.id}`)}>
+        {category.name}
+      </a>
+      <h1>
+        {data.title}
+        <span class="article-header__english" lang="en">{data.englishTitle}</span>
+      </h1>
+      <p class="article-header__summary">{data.summary}</p>
+
+      <dl class="article-meta">
+        <div><dt>適用年齡</dt><dd>{data.ageGroup}</dd></div>
+        <div><dt>適用限制</dt><dd>{data.scopeNote}</dd></div>
+        <div>
+          <dt>閱讀時間</dt>
+          <dd>重點約 {keyPointMinutes} 分鐘，全文約 {totalMinutes} 分鐘</dd>
+        </div>
+        <div>
+          <dt>最後更新</dt>
+          <dd><time datetime={data.updatedAt}>{formatDate(data.updatedAt)}</time></dd>
+        </div>
+      </dl>
+
+      <a class="danger-link" href={`#${DANGER_SECTION_ID}`}>
+        <Icon name="alert" />哪些情況需要立即就醫？
+      </a>
+      <ShareDialog slug={data.slug} title={data.title} />
+    </header>
+
+    <section class="key-points" aria-labelledby="key-points">
+      <h2 id="key-points">先看重點</h2>
+      <ul>{data.keyPoints.map((point) => <li>{point}</li>)}</ul>
+    </section>
+
+    <nav class="toc" aria-labelledby="toc-title">
+      <h2 id="toc-title">本文內容</h2>
+      <ol>
+        {
+          articleSections.map((section) => (
+            <li>
+              <a href={`#${section.id}`}>{section.label}</a>
+            </li>
+          ))
+        }
+      </ol>
+    </nav>
+
+    <div class="article-body prose">
+      <slot />
+
+      <section>
+        <h2 id="references">參考資料</h2>
+        <ReferenceList references={data.references} />
+      </section>
+
+      <section>
+        <h2 id="article-info">文章資訊</h2>
+        <dl class="article-info">
+          <div><dt>作者</dt><dd>{data.author}</dd></div>
+          <div><dt>版本</dt><dd>{data.version}</dd></div>
+          <div><dt>更新日期</dt><dd>{formatDate(data.updatedAt)}</dd></div>
+          <div>
+            <dt>審閱狀態</dt>
+            <dd>
+              {reviewStatusLabels[data.reviewStatus]}
+              {data.reviewedAt && `（${data.reviewer}，${formatDate(data.reviewedAt)}）`}
+            </dd>
+          </div>
+        </dl>
+      </section>
+    </div>
+  </article>
+</BaseLayout>

@@ -1,0 +1,47 @@
+---
+import { toPath } from '../lib/url.ts';
+import Icon from './Icon.astro';
+
+interface Props {
+  /** 搜尋時要暫時隱藏的區塊 id，避免結果與完整列表同時出現 */
+  hideWhileSearching?: string;
+}
+
+const { hideWhileSearching } = Astro.props;
+---
+
+<search
+  class="search"
+  data-search
+  data-index={toPath('/search-index.json')}
+  data-hide={hideWhileSearching}
+>
+  <form data-search-form>
+    <label class="search__label" for="search-input">搜尋疾病或症狀</label>
+    <div class="search__field">
+      <Icon name="search" />
+      <input
+        class="search__input"
+        id="search-input"
+        type="search"
+        placeholder="搜尋疾病或症狀，例如：發燒、哮吼、腸胃炎"
+        autocomplete="off"
+        autocapitalize="off"
+        spellcheck="false"
+        enterkeyhint="search"
+        data-search-input
+      />
+    </div>
+  </form>
+  <p class="search__status" role="status" data-search-status></p>
+  <div class="search__results" data-search-results></div>
+  <noscript>
+    <p class="search__status">
+      搜尋需要啟用 JavaScript。您也可以直接<a href={toPath('/articles/')}>瀏覽疾病列表</a>。
+    </p>
+  </noscript>
+</search>
+
+<script>
+  import '../scripts/search.ts';
+</script>

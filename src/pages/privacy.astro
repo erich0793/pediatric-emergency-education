@@ -1,0 +1,73 @@
+---
+import { formatDate } from '../lib/format.ts';
+import BaseLayout from '../layouts/BaseLayout.astro';
+import '../styles/article.css';
+
+const updatedAt = '2026-12-24';
+---
+
+<BaseLayout
+  title="隱私說明"
+  description="本站不要求登入、不蒐集健康資料、不使用廣告追蹤。說明託管服務可能保留的必要存取紀錄。"
+  route="/privacy/"
+>
+  <header class="page-header">
+    <h1>隱私說明</h1>
+    <p>最後更新：<time datetime={updatedAt}>{formatDate(updatedAt)}</time></p>
+  </header>
+
+  <div class="prose">
+    <section>
+      <h2>本站不會做的事</h2>
+      <ul>
+        <li>不要求您登入或註冊。</li>
+        <li>不蒐集病歷、症狀或任何健康資料，也沒有上傳功能。</li>
+        <li>不使用廣告、廣告追蹤或流量分析工具。</li>
+        <li>不使用 Cookie，也不會在您的裝置上儲存識別資料。</li>
+        <li>不載入第三方的字型、影片或社群外掛。</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>搜尋與分享如何運作</h2>
+      <ul>
+        <li>
+          <strong>搜尋</strong>在您的瀏覽器內完成，輸入的字詞不會傳送給本站或其他服務。搜尋字詞會顯示在網址列，也可能留在您裝置的瀏覽紀錄中。
+        </li>
+        <li>
+          <strong>QR code</strong>在網站製作時就已產生，內容只有文章網址，不會記錄是誰掃描。
+        </li>
+        <li>
+          <strong>用手機分享</strong>會開啟您裝置內建的分享功能，之後的資料由您選擇的 App 處理。
+        </li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>託管服務的存取紀錄</h2>
+      <p>
+        本站放在 GitHub Pages。依照 GitHub 的說明，任何人造訪 GitHub Pages
+        網站時，不論是否登入 GitHub，GitHub 都會基於安全目的記錄並保存訪客的 IP
+        位址。這是網站運作時由託管服務進行的紀錄，本站沒有另外取得或使用這些資料。
+      </p>
+      <p>
+        詳細內容請參考 GitHub 的<a
+          href="https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages#data-collection"
+          rel="noopener">GitHub Pages 資料蒐集說明</a
+        >與<a
+          href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement"
+          rel="noopener">隱私聲明</a
+        >（英文）。
+      </p>
+    </section>
+
+    <section>
+      <h2>離開本站之後</h2>
+      <p>
+        參考資料等外部連結會帶您前往其他網站，適用該網站的隱私政策。您使用的瀏覽器、App
+        或網路服務，也可能依各自的政策保留瀏覽紀錄。
+      </p>
+      <p>未來如果更換託管服務或新增功能，會先更新這一頁。</p>
+    </section>
+  </div>
+</BaseLayout>

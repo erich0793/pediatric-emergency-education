@@ -1,0 +1,30 @@
+---
+import type { Reference } from '../lib/articles/schema.ts';
+import { formatDate } from '../lib/format.ts';
+
+interface Props {
+  references: Reference[];
+}
+---
+
+<ol class="references">
+  {
+    Astro.props.references.map((reference, index) => {
+      const link = reference.url ?? `https://doi.org/${reference.doi}`;
+      return (
+        <li id={`ref-${index + 1}`}>
+          {!reference.verified && <span class="references__status">待查證</span>}
+          {reference.source}。
+          <a href={link} rel="noopener">
+            {reference.title}
+          </a>
+          。{reference.year ?? '年份未標示'}
+          {reference.edition && `（${reference.edition}）`}。
+          {reference.doi && `DOI：${reference.doi}。`}
+          查閱日期：{formatDate(reference.accessedAt)}
+          {reference.abstractOnly && '（依據論文摘要）'}。
+        </li>
+      );
+    })
+  }
+</ol>

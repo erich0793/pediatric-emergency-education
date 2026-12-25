@@ -1,0 +1,26 @@
+---
+import { getCategory } from '../config/categories.ts';
+import type { ArticleEntry } from '../lib/articles/published.ts';
+import { formatShortDate } from '../lib/format.ts';
+import { articleRoute, toPath } from '../lib/url.ts';
+
+interface Props {
+  article: ArticleEntry;
+  /** 列表頁已依分類分組，不需要重複顯示分類 */
+  showCategory?: boolean;
+}
+
+const { article, showCategory = false } = Astro.props;
+const { data } = article;
+---
+
+<article class="card">
+  <h3 class="card__title">
+    <a href={toPath(articleRoute(data.slug))}>{data.title}</a>
+  </h3>
+  <p class="card__english" lang="en">{data.englishTitle}</p>
+  <p>{data.summary}</p>
+  <p class="card__meta">
+    {showCategory && `${getCategory(data.category).name}・`}最後更新 {formatShortDate(data.updatedAt)}
+  </p>
+</article>

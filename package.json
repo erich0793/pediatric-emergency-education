@@ -1,0 +1,59 @@
+{
+  "name": "pediatric-emergency-education",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Erich醫師的兒急筆記 — 兒童常見疾病衛教網站",
+  "engines": {
+    "node": ">=22.23.4"
+  },
+  "scripts": {
+    "dev": "astro dev",
+    "dev:review": "node --env-file=config/review.env node_modules/astro/bin/astro.mjs dev",
+    "build": "astro build --force",
+    "preview": "node scripts/serve.ts",
+    "article": "node scripts/article.ts",
+    "images": "node scripts/build-images.ts",
+    "check": "npm run check:types && npm run check:content && npm run check:history && npm run check:sensitive && npm run test:unit",
+    "check:types": "astro check",
+    "check:content": "node scripts/check-content.ts",
+    "check:drafts": "node scripts/check-content.ts --drafts",
+    "check:history": "node scripts/check-history.ts",
+    "check:sensitive": "node scripts/check-sensitive.ts",
+    "check:dist": "node scripts/check-dist.ts",
+    "check:pages": "node scripts/check-pages.ts",
+    "check:live": "node scripts/check-live.ts",
+    "test:unit": "vitest run --project unit",
+    "test:build": "vitest run --project build",
+    "test:e2e": "playwright test",
+    "lighthouse": "node scripts/lighthouse.ts"
+  },
+  "dependencies": {
+    "@astrojs/markdown-remark": "7.4.0",
+    "@astrojs/mdx": "8.2.0",
+    "@astrojs/rss": "4.0.20",
+    "astro": "7.5.2",
+    "mdast-util-to-string": "4.0.0",
+    "qrcode": "1.5.4",
+    "remark-cjk-friendly": "2.3.4",
+    "unist-util-visit": "5.2.0"
+  },
+  "devDependencies": {
+    "@astrojs/check": "0.9.12",
+    "@axe-core/playwright": "4.14.1",
+    "@playwright/test": "1.63.0",
+    "@types/mdast": "4.0.4",
+    "@types/node": "22.20.8",
+    "@types/pngjs": "6.0.5",
+    "@types/qrcode": "1.5.6",
+    "jsqr": "1.4.0",
+    "lighthouse": "13.8.0",
+    "playwright-core": "1.63.0",
+    "pngjs": "7.0.0",
+    "remark-gfm": "4.0.1",
+    "remark-parse": "11.0.0",
+    "typescript": "6.0.3",
+    "unified": "11.0.5",
+    "vitest": "5.1.2"
+  }
+}

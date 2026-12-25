@@ -1,0 +1,30 @@
+---
+/**
+ * 舊網址轉址頁。已印出的 QR code 不會更新，因此改過 slug 的文章必須保留這一頁。
+ * GitHub Pages 無法設定伺服器轉址，所以使用 HTML 的自動轉址。
+ */
+import { site } from '../config/site.ts';
+import { toAbsoluteUrl, toPath } from '../lib/url.ts';
+
+interface Props {
+  title: string;
+  route: string;
+}
+
+const { title, route } = Astro.props;
+---
+
+<!doctype html>
+<html lang={site.language}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}｜{site.name}</title>
+    <meta http-equiv="refresh" content={`0; url=${toPath(route)}`} />
+    <meta name="robots" content="noindex" />
+    <link rel="canonical" href={toAbsoluteUrl(route)} />
+  </head>
+  <body>
+    <p>這篇文章已移到新網址：<a href={toPath(route)}>{title}</a></p>
+  </body>
+</html>

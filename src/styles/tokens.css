@@ -1,0 +1,86 @@
+/*
+ * 設計變數（Design tokens）
+ *
+ * 全站的顏色、字級與間距都從這裡取用，元件樣式不直接寫色碼。
+ * 文字與背景的對比由 tests/unit/site.test.ts 自動檢查，需符合 WCAG 2.2 AA。
+ */
+:root {
+  color-scheme: light;
+
+  /* 紙張與文字 */
+  --paper: #fbf8f1;
+  --surface: #ffffff;
+  --ink: #26343f;
+  --ink-soft: #52616c;
+  --heading: #14324d;
+  --line: #e4ddce;
+  --line-strong: #75838c;
+
+  /* 主色：柔和藍綠 */
+  --teal: #15706f;
+  --teal-strong: #0e5453;
+  --teal-soft: #e4f1ef;
+  --teal-line: #a6cfcb;
+
+  /* 提醒：暖黃 */
+  --amber-ink: #5a4000;
+  --amber-soft: #fff4d6;
+  --amber-line: #d79a1e;
+  --marker: #ffe8a3;
+
+  /* 危險警訊：紅 */
+  --red-ink: #8c1d18;
+  --red-soft: #fdeeec;
+  --red-line: #c0392b;
+
+  /* 字體：使用裝置內建的繁體中文字體，不下載網路字型 */
+  --font-sans:
+    'PingFang TC', 'Noto Sans TC', 'Noto Sans CJK TC', 'Microsoft JhengHei', system-ui,
+    sans-serif;
+
+  /* 字體階層 */
+  --text-sm: 0.9375rem;
+  --text-base: 1.0625rem;
+  --text-lg: 1.1875rem;
+  --text-xl: 1.375rem;
+  --text-2xl: 1.625rem;
+  --text-3xl: 1.75rem;
+  --leading-body: 1.75;
+  --leading-heading: 1.4;
+
+  /* 間距系統 */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-7: 3rem;
+  --space-8: 4.5rem;
+
+  /* 版面 */
+  --page-width: 67rem;
+  --text-width: 40rem;
+  --gutter: 1.125rem;
+  --radius: 0.75rem;
+  --radius-small: 0.5rem;
+  --touch-target: 2.75rem;
+}
+
+@media (min-width: 48rem) {
+  :root {
+    --text-base: 1.125rem;
+    --text-lg: 1.25rem;
+    --text-xl: 1.5rem;
+    --text-2xl: 1.875rem;
+    --text-3xl: 2.5rem;
+    --gutter: 2rem;
+  }
+}
+
+@media print {
+  :root {
+    --text-base: 11pt;
+    --paper: #ffffff;
+  }
+}

@@ -1,0 +1,197 @@
+import type { Blockquote, Heading, Root, RootContent } from 'mdast';
+import { toString } from 'mdast-util-to-string';
+import { visit } from 'unist-util-visit';
+import {
+  DANGER_SECTION_ID,
+  FAQ_SECTION_ID,
+  writtenSections,
+} from '../../config/article-sections.ts';
+import { calloutTypes, findCalloutMarker, isCalloutType } from '../markdown/callouts.ts';
+import { findMalformedCitations, splitCitations } from '../markdown/citations.ts';
+import { parseMarkdown } from '../markdown/parse.ts';
+import type { Article } from './schema.ts';
+
+/**
+ * 醫療安全用語檢查：不允許絕對化的保證或診斷語句。
+ * 這只能攔下常見寫法，不能取代醫師逐字審閱。
+ */
+const absoluteClaims: { pattern: RegExp; reason: string }[] = [
+  { pattern: /一定(?:不用|不需要|不必)(?:去)?(?:看醫[師生]|就醫|擔心|檢查)/, reason: '保證不需就醫' },
+  { pattern: /絕對(?:不會|不可能|安全|沒有|沒問題)/, reason: '絕對化的保證' },
+  { pattern: /(?:百分之百|100\s*%|保證)(?:會|不會|安全|有效|痊癒|好)/, reason: '絕對化的保證' },
+  { pattern: /(?:完全|毫)(?:沒有|無|不會有)(?:任何)?(?:危險|風險|副作用)/, reason: '絕對化的保證' },
+  { pattern: /只要(?:有|出現)[^，。；\n]{1,20}就(?:一定)?是/, reason: '以單一症狀斷定診斷' },
+  { pattern: /不(?:需要?|用|必)(?:做)?(?:任何)?檢查就(?:能|可以?)(?:確定)?(?:診斷|確診)/, reason: '宣稱免檢查即可確診' },
+];
+
+/** 檢查文章內文，回傳問題清單；空陣列代表通過。 */
+export function findBodyProblems(
+  body: string,
+  article: Pick<Article, 'references' | 'keyPoints' | 'summary'>,
+): string[] {
+  const tree = parseMarkdown(body);
+  return [
+    ...checkHeadings(tree),
+    ...checkLeftoverSyntax(tree),
+    ...checkCitations(tree, article),
+    ...checkCallouts(tree),
+    ...checkQuestions(tree),
+    ...checkDangerSection(tree),
+    ...checkAbsoluteClaims([body, article.summary, ...article.keyPoints].join('\n')),
+  ];
+}
+
+function checkHeadings(tree: Root): string[] {
+  const problems: string[] = [];
+  const headings = tree.children.filter((node): node is Heading => node.type === 'heading');
+
+  if (headings.some((heading) => heading.depth === 1)) {
+    problems.push('內文不可使用一級標題（# ），文章標題會自動由 title 產生');
+  }
+
+  const actual = headings.filter((heading) => heading.depth === 2).map(headingText);
+  const expected = writtenSections.map((section) => section.heading);
+  const missing = expected.filter((title) => !actual.includes(title));
+  const unknown = actual.filter((title) => !(expected as string[]).includes(title));
+
+  if (missing.length > 0) problems.push(`缺少大標題：${missing.join('、')}`);
+  if (unknown.length > 0) problems.push(`出現未定義的大標題：${unknown.join('、')}`);
+  if (missing.length === 0 && unknown.length === 0 && actual.join() !== expected.join()) {
+    problems.push(`大標題的順序或數量不正確，應為：${expected.join(' → ')}`);
+  }
+
+  for (const { title, content } of sections(tree)) {
+    if (content.length === 0) problems.push(`「${title}」沒有內容`);
+  }
+  return problems;
+}
+
+/** 沒有成功轉換的粗體符號會直接顯示在網頁上 */
+function checkLeftoverSyntax(tree: Root): string[] {
+  const problems: string[] = [];
+  visit(tree, 'text', (node) => {
+    if (node.value.includes('**')) {
+      problems.push(`粗體符號 ** 沒有成對或位置不正確：「${node.value.slice(0, 30)}」`);
+    }
+  });
+  return problems;
+}
+
+function checkCitations(tree: Root, article: Pick<Article, 'references'>): string[] {
+  const problems: string[] = [];
+  const known = new Set(article.references.map((reference) => reference.id));
+  const cited = citedIds(tree);
+
+  visit(tree, 'text', (node) => {
+    for (const malformed of findMalformedCitations(node.value)) {
+      problems.push(`引用格式不正確：${malformed}，應寫成 [@參考資料id]`);
+    }
+  });
+  for (const id of cited) {
+    if (!known.has(id)) problems.push(`內文引用了不存在的參考資料：[@${id}]`);
+  }
+  for (const id of known) {
+    if (!cited.has(id)) problems.push(`參考資料「${id}」沒有在內文中被引用`);
+  }
+  return problems;
+}
+
+function checkCallouts(tree: Root): string[] {
+  const problems: string[] = [];
+  visit(tree, 'blockquote', (node: Blockquote) => {
+    const marker = findCalloutMarker(node);
+    if (!marker) return;
+    if (!isCalloutType(marker.name)) {
+      problems.push(
+        `不支援的提醒區塊 [!${marker.name}]，請使用 ${Object.keys(calloutTypes).join('、')}`,
+      );
+    }
+    if (marker.name === 'CAUTION' && citedIds(node).size === 0) {
+      problems.push('危險警訊區塊 [!CAUTION] 至少需要一筆引用，說明警訊的來源');
+    }
+  });
+  return problems;
+}
+
+/** 每個 FAQ 都要先給簡短結論（粗體開頭），再解釋。 */
+function checkQuestions(tree: Root): string[] {
+  const faq = sections(tree).find((section) => section.id === FAQ_SECTION_ID);
+  if (!faq) return [];
+
+  const problems: string[] = [];
+  const questions = faq.content.filter(
+    (node): node is Heading => node.type === 'heading' && node.depth === 3,
+  );
+  if (questions.length === 0) problems.push('「家長常見問題」至少需要一個問題（### 問題）');
+
+  for (const question of questions) {
+    const answer = faq.content[faq.content.indexOf(question) + 1];
+    const startsWithConclusion =
+      answer?.type === 'paragraph' && answer.children[0]?.type === 'strong';
+    if (!startsWithConclusion) {
+      problems.push(`FAQ「${headingText(question)}」的第一段必須先用粗體寫出簡短結論`);
+    }
+  }
+  return problems;
+}
+
+function checkDangerSection(tree: Root): string[] {
+  const section = sections(tree).find((item) => item.id === DANGER_SECTION_ID);
+  if (!section) return [];
+  const hasCaution = section.content.some(
+    (node) => node.type === 'blockquote' && findCalloutMarker(node)?.name === 'CAUTION',
+  );
+  return hasCaution ? [] : [`「${section.title}」必須包含危險警訊區塊 [!CAUTION]`];
+}
+
+function checkAbsoluteClaims(text: string): string[] {
+  return absoluteClaims.flatMap(({ pattern, reason }) => {
+    const match = pattern.exec(text);
+    return match ? [`避免絕對語句（${reason}）：「${match[0]}」`] : [];
+  });
+}
+
+/** 取出 FAQ 的問題文字與錨點，供搜尋使用 */
+export function extractQuestions(body: string): { id: string; question: string }[] {
+  const tree = parseMarkdown(body);
+  const faq = sections(tree).find((section) => section.id === FAQ_SECTION_ID);
+  return (faq?.content ?? [])
+    .filter((node): node is Heading => node.type === 'heading' && node.depth === 3)
+    .map((heading, index) => ({ id: `faq-${index + 1}`, question: headingText(heading) }));
+}
+
+/** 去除 Markdown 語法與引用標記後的純文字，用於估算閱讀時間 */
+export function toPlainText(body: string): string {
+  const tree = parseMarkdown(body);
+  return splitCitations(toString(tree))
+    .map((part) => (part.type === 'text' ? part.value : ''))
+    .join('');
+}
+
+function citedIds(node: Root | Blockquote): Set<string> {
+  const ids = new Set<string>();
+  visit(node, 'text', (text) => {
+    for (const part of splitCitations(text.value)) {
+      if (part.type === 'citation') part.ids.forEach((id) => ids.add(id));
+    }
+  });
+  return ids;
+}
+
+function sections(tree: Root) {
+  const result: { id: string | undefined; title: string; content: RootContent[] }[] = [];
+  for (const node of tree.children) {
+    if (node.type === 'heading' && node.depth === 2) {
+      const title = headingText(node);
+      const id = writtenSections.find((section) => section.heading === title)?.id;
+      result.push({ id, title, content: [] });
+    } else {
+      result.at(-1)?.content.push(node);
+    }
+  }
+  return result;
+}
+
+function headingText(heading: Heading): string {
+  return toString(heading).trim();
+}

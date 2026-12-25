@@ -1,0 +1,72 @@
+---
+import { site } from '../config/site.ts';
+import { articleRoute, qrRoute, toAbsoluteUrl, toPath } from '../lib/url.ts';
+import Icon from './Icon.astro';
+
+interface Props {
+  slug: string;
+  title: string;
+}
+
+const { slug, title } = Astro.props;
+const url = toAbsoluteUrl(articleRoute(slug));
+const qr = toPath(qrRoute(slug));
+---
+
+<div class="article-actions">
+  <button class="button button--primary" type="button" data-share-open>
+    <Icon name="share" />分享這篇衛教
+  </button>
+  <button class="button" type="button" data-share-open><Icon name="qr" />QR code</button>
+</div>
+<noscript>
+  <p><a href={qr}>開啟這篇文章的 QR code 圖片</a></p>
+</noscript>
+
+<dialog
+  class="share-dialog"
+  aria-labelledby="share-title"
+  data-share-dialog
+  data-url={url}
+  data-title={`${title}｜${site.name}`}
+>
+  <div class="share-dialog__header">
+    <h2 id="share-title">分享「{title}」</h2>
+    <button class="share-dialog__close" type="button" aria-label="關閉" data-share-close>
+      <Icon name="close" />
+    </button>
+  </div>
+
+  <figure>
+    <img
+      src={qr}
+      alt={`「${title}」文章的 QR code`}
+      width="480"
+      height="480"
+      loading="lazy"
+      data-share-qr
+    />
+    <figcaption>用手機相機掃描，即可直接開啟這篇文章</figcaption>
+  </figure>
+
+  <label class="visually-hidden" for="share-url">文章網址</label>
+  <input class="share-dialog__url" id="share-url" type="text" value={url} readonly data-share-url />
+
+  <div class="share-dialog__actions">
+    <button class="button button--primary" type="button" data-share-copy>
+      <Icon name="copy" />複製文章連結
+    </button>
+    <button class="button" type="button" hidden data-share-native>
+      <Icon name="share" />用手機分享
+    </button>
+    <a class="button" href={qr} download={`兒急筆記-${title}-QRcode.png`} data-share-download>
+      <Icon name="download" />下載 QR 圖片
+    </a>
+  </div>
+  <p class="share-dialog__status" role="status" data-share-status></p>
+  <p class="share-dialog__hint">若在 LINE 等 App 內無法下載，請長按 QR code 圖片儲存。</p>
+</dialog>
+
+<script>
+  import '../scripts/share.ts';
+</script>

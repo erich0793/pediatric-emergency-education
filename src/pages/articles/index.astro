@@ -1,0 +1,53 @@
+---
+import ArticleCard from '../../components/ArticleCard.astro';
+import EmptyState from '../../components/EmptyState.astro';
+import SearchBox from '../../components/SearchBox.astro';
+import { categories } from '../../config/categories.ts';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { getArticles } from '../../lib/articles/published.ts';
+
+const articles = await getArticles();
+const groups = categories.map((category) => ({
+  category,
+  articles: articles.filter((article) => article.data.category === category.id),
+}));
+---
+
+<BaseLayout
+  title="疾病列表"
+  description="依分類瀏覽兒童常見疾病衛教文章，或以病名、症狀搜尋。"
+  route="/articles/"
+>
+  <header class="page-header">
+    <h1>疾病列表</h1>
+    <p>輸入病名或症狀，或依分類瀏覽。</p>
+  </header>
+
+  <SearchBox hideWhileSearching="all-articles" />
+
+  <div id="all-articles">
+    {
+      articles.length === 0 && (
+        <div class="section">
+          <EmptyState />
+        </div>
+      )
+    }
+    {
+      groups.map(({ category, articles }) => (
+        <section class="section" aria-labelledby={category.id}>
+          <h2 id={category.id}>{category.name}</h2>
+          {articles.length > 0 ? (
+            <div class="card-grid">
+              {articles.map((article) => (
+                <ArticleCard article={article} />
+              ))}
+            </div>
+          ) : (
+            <p>{category.description}。文章整理中。</p>
+          )}
+        </section>
+      ))
+    }
+  </div>
+</BaseLayout>

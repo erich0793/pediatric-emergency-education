@@ -1,0 +1,35 @@
+---
+import { render } from 'astro:content';
+import RedirectPage from '../../components/RedirectPage.astro';
+import ArticleLayout from '../../layouts/ArticleLayout.astro';
+import { getArticles, type ArticleEntry } from '../../lib/articles/published.ts';
+import { articleRoute } from '../../lib/url.ts';
+
+export async function getStaticPaths() {
+  const articles = await getArticles();
+  return articles.flatMap((article) =>
+    [article.data.slug, ...article.data.aliases].map((slug) => ({
+      params: { slug },
+      props: { article },
+    })),
+  );
+}
+
+interface Props {
+  article: ArticleEntry;
+}
+
+const { article } = Astro.props;
+const isOldAddress = Astro.params.slug !== article.data.slug;
+const { Content } = await render(article);
+---
+
+{
+  isOldAddress ? (
+    <RedirectPage title={article.data.title} route={articleRoute(article.data.slug)} />
+  ) : (
+    <ArticleLayout article={article}>
+      <Content />
+    </ArticleLayout>
+  )
+}

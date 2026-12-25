@@ -1,0 +1,25 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { toPath } from '../lib/url.ts';
+---
+
+<BaseLayout title="找不到這個頁面" route="/404.html" noindex>
+  <header class="page-header">
+    <h1>找不到這個頁面</h1>
+    <p>如果您是掃描 QR code 來到這裡，這篇文章可能正在更新，或已經停止提供。</p>
+    <p>
+      您可以到<a href={toPath('/articles/')}>疾病列表</a>搜尋其他文章，或向提供 QR code
+      的醫療人員詢問。
+    </p>
+  </header>
+  <div class="callout callout--danger">
+    <p class="callout__title">孩子的狀況讓您擔心嗎？</p>
+    <p>請不要等待網頁內容，直接就醫；情況緊急時請撥打 119。</p>
+  </div>
+</BaseLayout>
+
+<style>
+  .callout {
+    max-width: var(--text-width);
+  }
+</style>
