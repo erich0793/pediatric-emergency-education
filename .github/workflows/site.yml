@@ -1,0 +1,154 @@
+# 檢查網站內容，全部通過後才發布到 GitHub Pages。
+#
+# 檢查：每次推送到 main 或 claude/ 開頭的分支，以及每個 pull request。
+# 發布：只有 main 分支，而且發布的就是檢查過的同一份檔案。
+
+name: 檢查與發布
+
+on:
+  push:
+    branches: [main, 'claude/**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  # 正式發布不可以中途取消；其他分支只需要最新一次的結果
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+env:
+  # 使用自訂網域時才需要設定，見 docs/site-settings.md
+  SITE_URL: ${{ vars.SITE_URL }}
+  BASE_PATH: ${{ vars.BASE_PATH }}
+  # 用來判斷「這次改了什麼」的基準版本
+  BASE_REF: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.ref == 'refs/heads/main' && github.event.before || 'origin/main' }}
+
+jobs:
+  check:
+    name: 文章與程式
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: 文章格式、審核狀態與參考資料
+        run: npm run check:content
+      - name: 已公開的網址與版本
+        run: npm run check:history
+      - name: 型別
+        run: npm run check:types
+      - name: 單元測試
+        run: npm run test:unit
+      - name: 發布閘門（實際建置）
+        run: npm run test:build
+
+  build:
+    name: 建置與公開內容
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: 建置正式網站
+        run: npm run build
+      - name: 未核准內容、連結、搜尋與 QR code
+        run: npm run check:dist
+      - name: 敏感資訊與 commit 身分
+        run: npm run check:sensitive
+        env:
+          SENSITIVE_TERMS: ${{ secrets.SENSITIVE_TERMS }}
+      - uses: actions/upload-pages-artifact@v5
+        if: github.ref == 'refs/heads/main'
+        with:
+          path: dist
+
+  browser:
+    name: 瀏覽器（${{ matrix.name }}）
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Chrome：320px、Android、桌面
+            install: chromium
+            projects: --project=mobile-320 --project=android --project=desktop
+          - name: Safari：iPhone
+            install: webkit
+            projects: --project=iphone
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: 安裝瀏覽器
+        run: npx playwright install --with-deps ${{ matrix.install }}
+      - name: 版面、無障礙、搜尋、分享與 QR code
+        run: npx playwright test ${{ matrix.projects }}
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: playwright-report-${{ matrix.install }}
+          path: playwright-report
+          retention-days: 7
+
+  deploy:
+    name: 發布到 GitHub Pages
+    needs: [check, build, browser]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - name: 確認 GitHub Pages 已啟用，而且網址正確
+        run: npm run check:pages
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - name: 發布
+        id: deployment
+        uses: actions/deploy-pages@v5
+      - name: 下載這次發布的檔案
+        uses: actions/download-artifact@v8
+        with:
+          name: github-pages
+          path: published
+      - name: 確認線上網站與檢查過的檔案相同
+        run: |
+          mkdir dist
+          tar -xf published/artifact.tar -C dist
+          npm run check:live -- "$PAGE_URL" dist
+        env:
+          PAGE_URL: ${{ steps.deployment.outputs.page_url }}
