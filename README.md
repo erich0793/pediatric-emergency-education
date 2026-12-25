@@ -6,7 +6,7 @@
 
 由 Erich醫師整理的兒童常見疾病知識，透過簡單易懂的文字，幫助家長了解孩子的症狀、疾病自然病程，以及常見醫療處置背後的原因。
 
-- **網站**：<https://erich0793.github.io/pediatric-emergency-education/>（完成[第一次發布](docs/deploy-github-pages.md)後生效）
+- **網站**：<https://erich0793.github.io/pediatric-emergency-education/>
 - **使用情境**：家長在急診掃描 QR code，直接開啟該疾病的文章。
 
 ## 請先了解
