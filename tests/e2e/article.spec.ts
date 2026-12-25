@@ -1,0 +1,113 @@
+import { expect, test } from '@playwright/test';
+
+const article = 'articles/sample-approved/';
+
+test('掃描 QR code 後，第一個畫面就看得到病名、摘要與就醫提醒', async ({ page }) => {
+  await page.goto(article);
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('測試發燒');
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Sample Approved Article');
+  await expect(page.locator('.article-header__summary')).toBeInViewport();
+  await expect(page.locator('.article-meta')).toContainText('最後更新');
+
+  const danger = page.getByRole('link', { name: '哪些情況需要立即就醫？' });
+  await danger.click();
+  await expect(page.locator('#when-to-seek-care')).toBeInViewport();
+  await expect(page.locator('.callout--danger')).toBeInViewport();
+});
+
+test('內文字級與行距適合手機閱讀', async ({ page }) => {
+  await page.goto(article);
+  const [fontSize, lineHeight] = await page
+    .locator('.prose p')
+    .first()
+    .evaluate((element) => {
+      const style = getComputedStyle(element);
+      return [parseFloat(style.fontSize), parseFloat(style.lineHeight)];
+    });
+  expect(fontSize).toBeGreaterThanOrEqual(17);
+  expect(lineHeight! / fontSize!).toBeGreaterThanOrEqual(1.7);
+});
+
+test('文章資訊與目錄完整，引用可以連到參考資料', async ({ page }) => {
+  await page.goto(article);
+  await expect(page.locator('.article-info')).toContainText('Erich醫師');
+  await expect(page.locator('.article-info')).toContainText('已由醫師審閱並核准');
+  await expect(page.locator('.toc a')).toHaveCount(8);
+
+  await page.getByRole('link', { name: '參考資料 1' }).first().click();
+  await expect(page).toHaveURL(/#ref-1$/);
+  await expect(page.locator('#ref-1')).toBeInViewport();
+});
+
+test('引用編號緊接在句尾，不會單獨換到下一行', async ({ page }) => {
+  await page.goto(article);
+  // 逐步改變內文寬度，讓每個句子在不同位置換行
+  const separated = await page.locator('.prose').evaluate((prose: HTMLElement) => {
+    const found: string[] = [];
+    for (let width = 160; width <= 360; width += 4) {
+      prose.style.width = `${width}px`;
+      for (const marker of prose.querySelectorAll('.cite')) {
+        let text = marker.previousSibling;
+        while (text && !(text instanceof Text)) text = text.lastChild;
+        if (!text) continue;
+        const range = document.createRange();
+        range.setStart(text, text.length - 1);
+        range.setEnd(text, text.length);
+        if (marker.getBoundingClientRect().left < range.getBoundingClientRect().left) {
+          found.push(`寬度 ${width}px：${text.data.slice(-10)}`);
+        }
+      }
+    }
+    return found;
+  });
+  expect(separated).toEqual([]);
+});
+
+test('表格太寬時只在表格內捲動', async ({ page }) => {
+  await page.goto(article);
+  const region = page.getByRole('region', { name: '表格' });
+  await expect(region).toBeVisible();
+  const { container, viewport } = await region.evaluate((element) => ({
+    container: element.getBoundingClientRect().right,
+    viewport: document.documentElement.clientWidth,
+  }));
+  expect(container).toBeLessThanOrEqual(viewport);
+});
+
+test('舊網址會自動轉到新網址，已印出的 QR code 不會失效', async ({ page }) => {
+  await page.goto('articles/sample-old-address/');
+  await expect(page).toHaveURL(/\/articles\/sample-approved\/$/);
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('測試發燒');
+});
+
+test('未核准的文章網址顯示說明頁，不會洩漏內容', async ({ page }) => {
+  for (const slug of ['hidden-draft', 'hidden-pending', 'hidden-approved-unpublished', 'hidden-archived']) {
+    const response = await page.goto(`articles/${slug}/`);
+    expect(response?.status()).toBe(404);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('找不到這個頁面');
+    await expect(page.locator('body')).not.toContainText('隱藏');
+  }
+});
+
+test('搜尋引擎與社群分享的資料只使用公開名稱', async ({ page }) => {
+  await page.goto(article);
+  await expect(page.locator('meta[name="author"]')).toHaveAttribute('content', 'Erich醫師');
+  await expect(page.locator('meta[property="og:image"]')).toHaveAttribute('content', /^https:.*\/og-image\.png$/);
+
+  const json = await page.locator('script[type="application/ld+json"]').textContent();
+  const [medicalPage] = JSON.parse(json!)['@graph'];
+  expect(medicalPage.author).toEqual({ '@type': 'Person', name: 'Erich醫師' });
+  expect(medicalPage.reviewedBy).toEqual({ '@type': 'Person', name: 'Erich醫師' });
+  expect(json).not.toMatch(/affiliation|worksFor|hasCredential|medicalSpecialty|jobTitle/);
+});
+
+test('只用鍵盤也能操作：先出現「跳到主要內容」', async ({ page, isMobile }) => {
+  test.skip(isMobile, '手機沒有實體鍵盤');
+  await page.goto(article);
+  await page.keyboard.press('Tab');
+  const skip = page.getByRole('link', { name: '跳到主要內容' });
+  await expect(skip).toBeFocused();
+  await expect(skip).toBeInViewport();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('main')).toBeFocused();
+});
