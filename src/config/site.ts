@@ -26,6 +26,12 @@ export const site = {
    */
   publicNames: ['Erich醫師'],
 
+  /** 首頁、疾病列表與使用聲明最上方的提醒 */
+  emergencyNotice: {
+    title: '孩子情況緊急時，請不要先查網站',
+    text: '請立即撥打 119，或前往最近的急診。',
+  },
+
   independenceNotice:
     '本站為醫師個人整理之疾病衛教資源，不代表任職醫療機構之官方衛教指引。',
 

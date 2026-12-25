@@ -176,14 +176,14 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-3);
-  margin-top: var(--space-5);
+  margin-top: var(--space-4);
 }
 
 .danger-link {
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  margin-top: var(--space-5);
+  margin-top: var(--space-4);
   padding: var(--space-3) var(--space-4);
   border: 1.5px solid var(--red-line);
   border-radius: var(--radius);
@@ -204,8 +204,11 @@
   height: 1.5rem;
 }
 
-.key-points {
+.article-lead {
   max-width: var(--text-width);
+}
+
+.key-points {
   padding: var(--space-5);
   border: 1px solid var(--teal-line);
   border-radius: var(--radius);
@@ -281,7 +284,7 @@
     grid-template-columns: minmax(0, var(--text-width)) 17rem;
     grid-template-areas:
       'header toc'
-      'points toc'
+      'lead toc'
       'body toc';
     grid-template-rows: auto auto 1fr;
     justify-content: space-between;
@@ -291,8 +294,8 @@
     grid-area: header;
   }
 
-  .key-points {
-    grid-area: points;
+  .article-lead {
+    grid-area: lead;
   }
 
   .toc {
@@ -452,15 +455,46 @@
 }
 
 /* ── 列印 ───────────────────────────────────── */
+.print-note {
+  display: none;
+}
+
 @media print {
   .site-header nav,
   .site-footer ul,
+  .article-lead .article-meta,
   .article-actions,
   .danger-link,
   .toc,
   .share-dialog,
   .skip-link {
     display: none !important;
+  }
+
+  /* 橫式列印時也使用單欄，避免空出目錄的位置 */
+  .article-layout {
+    display: block;
+  }
+
+  .print-note {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+    max-width: var(--text-width);
+    margin-top: var(--space-4);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-small);
+    font-size: var(--text-sm);
+  }
+
+  .print-note__qr {
+    flex: none;
+    width: 30mm;
+  }
+
+  .print-note__title {
+    color: var(--heading);
+    font-weight: 700;
   }
 
   .callout,

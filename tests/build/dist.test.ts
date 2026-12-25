@@ -34,7 +34,8 @@ const cases: [name: string, change: Change, expected: string][] = [
   ['第三方圖片', insert(article, '<img src="https://example.com/a.png" alt="">'), '第三方資源'],
   ['第三方內嵌頁面', insert(article, '<iframe title="x"></iframe>'), '不可嵌入外部內容'],
   ['Sitemap 多出網址', edit('sitemap.xml', '</urlset>', '<loc>https://x.test/</loc></urlset>'), 'sitemap.xml：多出 https://x.test/'],
-  ['搜尋索引遺漏文章', (directory) => writeFile(path.join(directory, 'search-index.json'), '[]'), 'search-index.json：缺少'],
+  ['搜尋索引遺漏文章', edit('search-index.json', 'articles/sample-second/"', 'articles/other/"'), 'search-index.json：缺少'],
+  ['搜尋結果連到不存在的段落', edit('search-index.json', '#when-to-seek-care', '#nowhere-2'), 'search-index.json：找不到錨點'],
   ['文章缺少段落', edit(article, 'id="when-to-seek-care"', 'id="removed"'), '缺少段落：哪些情況需要立即就醫？'],
   ['測試版可以被搜尋引擎收錄', edit('disclaimer/index.html', '<meta name="robots" content="noindex">', ''), '不應該被搜尋引擎收錄'],
   [

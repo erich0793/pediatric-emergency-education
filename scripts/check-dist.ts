@@ -26,6 +26,7 @@ import { scanArticles, type ScannedArticle } from '../src/lib/articles/scan.ts';
 import { isPublishable } from '../src/lib/articles/schema.ts';
 import { splitCitations } from '../src/lib/markdown/citations.ts';
 import { parseMarkdown } from '../src/lib/markdown/parse.ts';
+import type { SearchDocument } from '../src/lib/search.ts';
 import { root } from './lib/git.ts';
 import { report } from './lib/report.ts';
 
@@ -226,11 +227,12 @@ function checkLink(
 
 /** Sitemap、RSS、搜尋索引與文章頁都只包含已核准的文章，一篇不多、一篇不少 */
 function checkLists(
-  { text }: Output,
+  output: Output,
   published: ScannedArticle[],
   home: string,
   base: string,
 ): string[] {
+  const { text } = output;
   const problems: string[] = [];
   const prefix = base === '/' ? '' : base;
   const routes = published.map(({ data }) => `articles/${data.slug}/`);
@@ -249,8 +251,15 @@ function checkLists(
   compare('sitemap.xml', tags('sitemap.xml', 'loc'), [...staticPages, ...routes].map((r) => home + r));
   compare('rss.xml', tags('rss.xml', 'link'), ['', ...routes].map((route) => home + route));
 
-  const index: { url: string }[] = JSON.parse(text.get('search-index.json') ?? '[]');
+  const index: SearchDocument[] = JSON.parse(text.get('search-index.json') ?? '[]');
   compare('search-index.json', index.map(({ url }) => url), routes.map((r) => `${prefix}/${r}`));
+  const resultLinks = index.flatMap(({ questions, passages }) =>
+    [...questions, ...passages].map(({ url }) => url),
+  );
+  for (const link of new Set(resultLinks)) {
+    const problem = checkLink(output, 'search-index.json', 'a', link, home);
+    if (problem) problems.push(`search-index.json：${problem}`);
+  }
 
   for (const { data } of published) {
     const html = text.get(`articles/${data.slug}/index.html`) ?? '';

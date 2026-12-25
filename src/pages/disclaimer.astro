@@ -1,4 +1,5 @@
 ---
+import EmergencyNotice from '../components/EmergencyNotice.astro';
 import { site } from '../config/site.ts';
 import { formatDate } from '../lib/format.ts';
 import BaseLayout from '../layouts/BaseLayout.astro';
@@ -18,10 +19,7 @@ const updatedAt = '2026-12-24';
   </header>
 
   <div class="prose">
-    <div class="callout callout--danger">
-      <p class="callout__title">孩子情況緊急時，請不要先查網站</p>
-      <p>請立即撥打 119，或前往最近的急診。</p>
-    </div>
+    <EmergencyNotice />
 
     <section>
       <h2>本站內容的用途</h2>

@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator } from '@playwright/test';
 
 const article = 'articles/sample-approved/';
 
@@ -6,13 +6,36 @@ test('掃描 QR code 後，第一個畫面就看得到病名、摘要與就醫�
   await page.goto(article);
   await expect(page.getByRole('heading', { level: 1 })).toContainText('測試發燒');
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Sample Approved Article');
-  await expect(page.locator('.article-header__summary')).toBeInViewport();
-  await expect(page.locator('.article-meta')).toContainText('最後更新');
+  await expect(page.locator('.article-header__summary')).toBeInViewport({ ratio: 1 });
+  await expect(page.locator('.article-lead')).toContainText('最後更新');
 
   const danger = page.getByRole('link', { name: '哪些情況需要立即就醫？' });
+  await expect(danger).toBeInViewport({ ratio: 1 });
   await danger.click();
   await expect(page.locator('#when-to-seek-care')).toBeInViewport();
   await expect(page.locator('.callout--danger')).toBeInViewport();
+});
+
+test('較小的手機扣除瀏覽器工具列後，仍然不用捲動就看得到就醫提醒', async ({ page }) => {
+  for (const viewport of [
+    { width: 375, height: 553 },
+    { width: 360, height: 560 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await page.goto(article);
+    // 摘要寫到長度上限（90 字）時也一樣
+    await page
+      .locator('.article-header__summary')
+      .evaluate((summary) => (summary.textContent = '測'.repeat(90)));
+    await expect(page.getByRole('link', { name: '哪些情況需要立即就醫？' })).toBeInViewport({ ratio: 1 });
+  }
+});
+
+test('適用限制排在重點之前，家長才不會略過', async ({ page }) => {
+  await page.goto(article);
+  const top = async (locator: Locator) => (await locator.boundingBox())!.y;
+  const scope = page.locator('.article-header').getByText('適用限制');
+  expect(await top(scope)).toBeLessThan(await top(page.getByRole('heading', { name: '先看重點' })));
 });
 
 test('內文字級與行距適合手機閱讀', async ({ page }) => {

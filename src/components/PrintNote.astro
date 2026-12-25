@@ -1,0 +1,25 @@
+---
+import type { Article } from '../lib/articles/schema.ts';
+import { formatDate } from '../lib/format.ts';
+import { createQrSvg } from '../lib/qr.ts';
+import { articleRoute, toAbsoluteUrl } from '../lib/url.ts';
+
+/** 只出現在列印版，讓拿到紙本的家長可以找到最新內容 */
+interface Props {
+  article: Pick<Article, 'slug' | 'version' | 'updatedAt'>;
+}
+
+const { slug, version, updatedAt } = Astro.props.article;
+const url = toAbsoluteUrl(articleRoute(slug));
+---
+
+<div class="print-note">
+  <div class="print-note__qr" role="img" aria-label="這篇文章的 QR code">
+    <Fragment set:html={await createQrSvg(url)} />
+  </div>
+  <div>
+    <p class="print-note__title">列印後內容可能更新，請掃描 QR code 看最新版本</p>
+    <p>{url}</p>
+    <p>版本 {version}，最後更新 {formatDate(updatedAt)}</p>
+  </div>
+</div>

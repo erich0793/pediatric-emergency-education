@@ -1,5 +1,6 @@
 ---
 import ArticleCard from '../../components/ArticleCard.astro';
+import EmergencyNotice from '../../components/EmergencyNotice.astro';
 import EmptyState from '../../components/EmptyState.astro';
 import SearchBox from '../../components/SearchBox.astro';
 import { categories } from '../../config/categories.ts';
@@ -23,6 +24,7 @@ const groups = categories.map((category) => ({
     <p>輸入病名或症狀，或依分類瀏覽。</p>
   </header>
 
+  <EmergencyNotice />
   <SearchBox hideWhileSearching="all-articles" />
 
   <div id="all-articles">

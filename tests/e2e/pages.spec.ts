@@ -53,6 +53,15 @@ for (const [name, url] of pages) {
   });
 }
 
+test('首頁與疾病列表先提醒緊急時撥打 119，搜尋欄也在第一個畫面', async ({ page, isMobile }) => {
+  if (isMobile) await page.setViewportSize({ width: 360, height: 560 });
+  for (const url of ['./', 'articles/']) {
+    await page.goto(url);
+    await expect(page.getByText('請立即撥打 119，或前往最近的急診。')).toBeInViewport({ ratio: 1 });
+    await expect(page.getByLabel('搜尋疾病或症狀')).toBeInViewport({ ratio: 1 });
+  }
+});
+
 function horizontalOverflow(page: Page): Promise<number> {
   return page.evaluate(
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,

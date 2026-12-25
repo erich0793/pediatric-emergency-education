@@ -1,5 +1,10 @@
 import { describe, expect, test } from 'vitest';
-import { extractQuestions, findBodyProblems, toPlainText } from '../../src/lib/articles/body-rules.ts';
+import {
+  extractPassages,
+  extractQuestions,
+  findBodyProblems,
+  toPlainText,
+} from '../../src/lib/articles/body-rules.ts';
 import { articleSchema } from '../../src/lib/articles/schema.ts';
 import { articleData, validBody } from '../support/article.ts';
 
@@ -76,6 +81,24 @@ describe('醫療安全', () => {
   });
 });
 
+describe('就醫的急迫程度', () => {
+  test.each(['請儘快就醫', '請盡早就醫', '請立即就醫', '請馬上看醫生', '請提早回診'])(
+    '不接受沒有期限與地點的說法：%s',
+    (sentence) => {
+      const message = `就醫的急迫程度不明確：「${sentence.slice(1)}」`;
+      expect(check(validBody.replace('說明文字。', `${sentence}。`)).join()).toContain(message);
+      expect(check(validBody, { scopeNote: sentence }).join()).toContain(message);
+      expect(check(validBody, { keyPoints: [sentence] }).join()).toContain(message);
+    },
+  );
+
+  test('接受三種固定說法，也可以提到固定標題', () => {
+    const sentence =
+      '請撥打 119。請立即前往急診。請當天就醫。詳見「哪些情況需要立即就醫？」。';
+    expect(check(validBody.replace('說明文字。', sentence))).toEqual([]);
+  });
+});
+
 describe('Markdown 語法', () => {
   test('中文標點旁的粗體能正確轉換', () => {
     expect(check(validBody.replace('說明文字。', '**重點。**後面的文字'))).toEqual([]);
@@ -87,8 +110,27 @@ describe('Markdown 語法', () => {
   });
 });
 
-test('取出常見問題與錨點', () => {
-  expect(extractQuestions(validBody)).toEqual([{ id: 'faq-1', question: '測試問題？' }]);
+describe('提供給搜尋的內容', () => {
+  test('常見問題包含錨點、問題與回答', () => {
+    expect(extractQuestions(validBody)).toEqual([
+      { id: 'faq-1', question: '測試問題？', answer: '簡短結論。解釋。\n' },
+    ]);
+  });
+
+  test('內文以句子與清單項目為單位，不包含引導句、表格與常見問題', () => {
+    const body = validBody
+      .replace('說明文字。 [@ref-one]', '第一句。 [@ref-one] 第二句。\n\n| 欄 |\n| --- |\n| 表格 |')
+      .replace('> 測試警訊 [@ref-one]', '> **出現任何一項：**\n>\n> - 警訊一 [@ref-one]\n> - 警訊二');
+    expect(extractPassages(body)).toEqual([
+      { id: 'what-is-it', text: '第一句。' },
+      { id: 'what-is-it', text: '第二句。' },
+      { id: 'why-symptoms', text: '說明文字。' },
+      { id: 'natural-course', text: '說明文字。' },
+      { id: 'treatment', text: '說明文字。' },
+      { id: 'when-to-seek-care', text: '警訊一' },
+      { id: 'when-to-seek-care', text: '警訊二' },
+    ]);
+  });
 });
 
 test('純文字不包含引用標記與語法符號', () => {

@@ -6,7 +6,7 @@ import type { Blockquote, Text } from 'mdast';
  * 採用 GitHub 的提醒語法，因此在 GitHub 或 VS Code 預覽時也看得到正確樣式：
  *
  * > [!CAUTION]
- * > 出現以下情況請立即就醫……
+ * > 出現任何一項，請撥打 119 或立即前往急診……
  */
 export const calloutTypes = {
   IMPORTANT: { variant: 'key', title: '重點' },

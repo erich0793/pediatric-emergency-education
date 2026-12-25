@@ -22,6 +22,18 @@ test('常見問題也可以搜尋，並直接連到該問題', async ({ page }) 
   await expect(page.locator('#faq-1')).toBeInViewport();
 });
 
+test('顯示符合的原因，並直接連到就醫警訊', async ({ page }) => {
+  await page.goto('articles/');
+  const input = page.getByLabel('搜尋疾病或症狀');
+  await input.fill('一直狗吠聲');
+  await expect(page.locator('[data-search-results]')).toContainText('相關說法：狗吠聲');
+
+  await input.fill('測試項目一');
+  await page.getByRole('link', { name: '就醫警訊：測試項目一' }).first().click();
+  await expect(page).toHaveURL(/\/articles\/sample-approved\/#when-to-seek-care$/);
+  await expect(page.locator('.callout--danger')).toBeInViewport();
+});
+
 test('找不到時提供下一步，清空後恢復列表', async ({ page }) => {
   await page.goto('articles/');
   const input = page.getByLabel('搜尋疾病或症狀');

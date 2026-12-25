@@ -24,12 +24,16 @@ const absoluteClaims: { pattern: RegExp; reason: string }[] = [
   { pattern: /不(?:需要?|用|必)(?:做)?(?:任何)?檢查就(?:能|可以?)(?:確定)?(?:診斷|確診)/, reason: '宣稱免檢查即可確診' },
 ];
 
+/** 沒有說明期限與地點的就醫說法，見 CONTENT_GUIDE.md「就醫的急迫程度」 */
+const vagueUrgency = /(?:[儘盡][快早]|立即|立刻|馬上|趕快|提早)(?:就醫|就診|回診|看醫[師生])/g;
+
 /** 檢查文章內文，回傳問題清單；空陣列代表通過。 */
 export function findBodyProblems(
   body: string,
-  article: Pick<Article, 'references' | 'keyPoints' | 'summary'>,
+  article: Pick<Article, 'references' | 'keyPoints' | 'summary' | 'scopeNote'>,
 ): string[] {
   const tree = parseMarkdown(body);
+  const text = [body, article.summary, article.scopeNote, ...article.keyPoints].join('\n');
   return [
     ...checkHeadings(tree),
     ...checkLeftoverSyntax(tree),
@@ -37,7 +41,8 @@ export function findBodyProblems(
     ...checkCallouts(tree),
     ...checkQuestions(tree),
     ...checkDangerSection(tree),
-    ...checkAbsoluteClaims([body, article.summary, ...article.keyPoints].join('\n')),
+    ...checkAbsoluteClaims(text),
+    ...checkUrgency(text),
   ];
 }
 
@@ -151,21 +156,69 @@ function checkAbsoluteClaims(text: string): string[] {
   });
 }
 
-/** 取出 FAQ 的問題文字與錨點，供搜尋使用 */
-export function extractQuestions(body: string): { id: string; question: string }[] {
-  const tree = parseMarkdown(body);
-  const faq = sections(tree).find((section) => section.id === FAQ_SECTION_ID);
-  return (faq?.content ?? [])
-    .filter((node): node is Heading => node.type === 'heading' && node.depth === 3)
-    .map((heading, index) => ({ id: `faq-${index + 1}`, question: headingText(heading) }));
+function checkUrgency(text: string): string[] {
+  const headings = writtenSections.map((section) => section.heading);
+  const content = headings.reduce((rest, heading) => rest.replaceAll(heading, ''), text);
+  const found = new Set(content.match(vagueUrgency));
+  return found.size > 0
+    ? [
+        `就醫的急迫程度不明確：「${[...found].join('」「')}」，` +
+          '請改用「撥打 119」「立即前往急診」或「當天就醫」',
+      ]
+    : [];
 }
 
-/** 去除 Markdown 語法與引用標記後的純文字，用於估算閱讀時間 */
-export function toPlainText(body: string): string {
-  const tree = parseMarkdown(body);
-  return splitCitations(toString(tree))
+/** 取出每個常見問題的錨點、問題與回答，供搜尋使用 */
+export function extractQuestions(
+  body: string,
+): { id: string; question: string; answer: string }[] {
+  const faq = sections(parseMarkdown(body)).find((section) => section.id === FAQ_SECTION_ID);
+  const questions: { id: string; question: string; answer: string }[] = [];
+  for (const node of faq?.content ?? []) {
+    if (node.type === 'heading' && node.depth === 3) {
+      questions.push({ id: `faq-${questions.length + 1}`, question: headingText(node), answer: '' });
+    } else {
+      const current = questions.at(-1);
+      if (current) current.answer += `${textOf(node)}\n`;
+    }
+  }
+  return questions;
+}
+
+/** 取出常見問題以外的句子與清單項目，以及所在段落的錨點，供搜尋使用 */
+export function extractPassages(body: string): { id: string; text: string }[] {
+  return sections(parseMarkdown(body)).flatMap(({ id, content }) =>
+    id && id !== FAQ_SECTION_ID
+      ? content.flatMap(sentencesOf).map((text) => ({ id, text }))
+      : [],
+  );
+}
+
+function sentencesOf(node: RootContent): string[] {
+  if (node.type === 'listItem') return [textOf(node)];
+  if (node.type === 'paragraph') {
+    return textOf(node)
+      .split(/(?<=[。？！])/)
+      .map((sentence) => sentence.trim())
+      .filter((sentence) => sentence !== '' && !sentence.endsWith('：'));
+  }
+  // 表格的一列離開欄位標題後容易誤解，因此不列入
+  if (node.type === 'blockquote' || node.type === 'list') return node.children.flatMap(sentencesOf);
+  return [];
+}
+
+/** 去除 Markdown 語法、提醒區塊標記與引用標記後的純文字 */
+function textOf(node: Root | RootContent): string {
+  return splitCitations(toString(node).replace(/^\[![A-Z]+\]\s*/, ''))
     .map((part) => (part.type === 'text' ? part.value : ''))
-    .join('');
+    .join('')
+    .replace(/(?<=[。，、；：？！」）])\s+/g, '') // 引用標記前後的空格
+    .trim();
+}
+
+/** 整篇文章的純文字，用於估算閱讀時間 */
+export function toPlainText(body: string): string {
+  return textOf(parseMarkdown(body));
 }
 
 function citedIds(node: Root | Blockquote): Set<string> {

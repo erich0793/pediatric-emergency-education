@@ -9,7 +9,7 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  column-gap: var(--space-5);
+  column-gap: var(--space-4); /* 再寬一點，360px 的手機就會換成兩行 */
   padding-block: var(--space-2);
 }
 
@@ -293,6 +293,17 @@
   color: var(--heading);
 }
 
+/* 高度盡量小，手機的第一個畫面才能同時看到搜尋欄 */
+.emergency-notice {
+  max-width: var(--text-width);
+  margin-bottom: var(--space-5);
+  padding-block: var(--space-3);
+}
+
+.emergency-notice > * + * {
+  margin-top: 0;
+}
+
 /* ── 搜尋 ───────────────────────────────────── */
 .search {
   max-width: var(--text-width);
@@ -365,10 +376,8 @@
   font-size: var(--text-lg);
 }
 
-.search__question {
+.search__reason {
   position: relative;
-  display: inline-flex;
-  align-items: center;
   min-height: 1.75rem;
   font-size: var(--text-sm);
 }

@@ -1,0 +1,10 @@
+---
+import { site } from '../config/site.ts';
+
+const { title, text } = site.emergencyNotice;
+---
+
+<div class="callout callout--danger emergency-notice">
+  <p class="callout__title">{title}</p>
+  <p>{text}</p>
+</div>

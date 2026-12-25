@@ -1,6 +1,7 @@
 ---
 import '../styles/article.css';
 import Icon from '../components/Icon.astro';
+import PrintNote from '../components/PrintNote.astro';
 import ReferenceList from '../components/ReferenceList.astro';
 import ShareDialog from '../components/ShareDialog.astro';
 import { articleSections, DANGER_SECTION_ID } from '../config/article-sections.ts';
@@ -38,6 +39,8 @@ const totalMinutes = readingMinutes(data.keyPoints.join('') + toPlainText(articl
   </Fragment>
 
   <article class="article-layout">
+    <PrintNote article={data} />
+
     <header class="article-header">
       <a class="article-header__category" href={toPath(`/articles/#${category.id}`)}>
         {category.name}
@@ -48,9 +51,23 @@ const totalMinutes = readingMinutes(data.keyPoints.join('') + toPlainText(articl
       </h1>
       <p class="article-header__summary">{data.summary}</p>
 
+      <a class="danger-link" href={`#${DANGER_SECTION_ID}`}>
+        <Icon name="alert" />哪些情況需要立即就醫？
+      </a>
+
       <dl class="article-meta">
         <div><dt>適用年齡</dt><dd>{data.ageGroup}</dd></div>
         <div><dt>適用限制</dt><dd>{data.scopeNote}</dd></div>
+      </dl>
+    </header>
+
+    <div class="article-lead">
+      <section class="key-points" aria-labelledby="key-points">
+        <h2 id="key-points">先看重點</h2>
+        <ul>{data.keyPoints.map((point) => <li>{point}</li>)}</ul>
+      </section>
+
+      <dl class="article-meta">
         <div>
           <dt>閱讀時間</dt>
           <dd>重點約 {keyPointMinutes} 分鐘，全文約 {totalMinutes} 分鐘</dd>
@@ -60,17 +77,8 @@ const totalMinutes = readingMinutes(data.keyPoints.join('') + toPlainText(articl
           <dd><time datetime={data.updatedAt}>{formatDate(data.updatedAt)}</time></dd>
         </div>
       </dl>
-
-      <a class="danger-link" href={`#${DANGER_SECTION_ID}`}>
-        <Icon name="alert" />哪些情況需要立即就醫？
-      </a>
       <ShareDialog slug={data.slug} title={data.title} />
-    </header>
-
-    <section class="key-points" aria-labelledby="key-points">
-      <h2 id="key-points">先看重點</h2>
-      <ul>{data.keyPoints.map((point) => <li>{point}</li>)}</ul>
-    </section>
+    </div>
 
     <nav class="toc" aria-labelledby="toc-title">
       <h2 id="toc-title">本文內容</h2>

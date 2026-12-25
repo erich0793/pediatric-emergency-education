@@ -27,6 +27,19 @@ test('畫面上的 QR code 可以掃描，並直接指向這篇文章', async ({
   await expect.poll(async () => decode(await image.screenshot())).toBe(articleUrl);
 });
 
+test('列印時才出現 QR code、網址與版本，紙本也能找到最新內容', async ({ page }) => {
+  await page.goto('articles/sample-approved/');
+  const note = page.locator('.print-note');
+  await expect(note).toBeHidden();
+
+  await page.emulateMedia({ media: 'print' });
+  await expect(note).toContainText(articleUrl);
+  await expect(note).toContainText('版本 1.0.0，最後更新 2026 年 1 月 2 日');
+  const image = note.getByRole('img', { name: '這篇文章的 QR code' });
+  expect(decode(await image.screenshot())).toBe(articleUrl);
+  await expect(page.getByRole('button', { name: '分享這篇衛教' })).toBeHidden();
+});
+
 test('可以下載 QR code 圖片', async ({ page }) => {
   const dialog = await openDialog(page);
   const [download] = await Promise.all([

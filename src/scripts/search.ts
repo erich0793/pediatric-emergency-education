@@ -80,7 +80,7 @@ function describe(query: string, matches: number, total: number): string {
   return `找到 ${matches} 篇文章`;
 }
 
-function renderResult({ document: article, question }: SearchResult): HTMLElement {
+function renderResult({ document: article, reason }: SearchResult): HTMLElement {
   const card = element('article', 'card');
 
   const title = element('h3', 'card__title');
@@ -93,10 +93,14 @@ function renderResult({ document: article, question }: SearchResult): HTMLElemen
 
   card.append(title, english, element('p', undefined, article.summary));
 
-  if (question) {
-    const questionLink = element('a', 'search__question', `常見問題：${question.question}`);
-    questionLink.href = question.url;
-    card.append(questionLink);
+  if (reason) {
+    const line = element(
+      reason.url ? 'a' : 'p',
+      'search__reason',
+      `${reason.label}：${reason.text}`,
+    );
+    if (reason.url) line.setAttribute('href', reason.url);
+    card.append(line);
   }
 
   card.append(
