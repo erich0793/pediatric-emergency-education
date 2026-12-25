@@ -1,0 +1,300 @@
+/**
+ * 檢查建置完成的網站檔案。這是發布前的最後一道關卡，直接檢查「實際會公開的內容」。
+ *
+ * 用法：npm run check:dist（先執行 npm run build）
+ *
+ * 1. 已核准的文章都在，未核准的文章完全不在（頁面、搜尋、Sitemap、RSS、QR code）。
+ * 2. 站內連結、錨點與 base path 都正確。
+ * 3. 每張 QR code 都能掃描，而且直接指向該篇文章。
+ * 4. 沒有載入任何第三方資源。
+ */
+import { readdir, readFile } from 'node:fs/promises';
+import path from 'node:path';
+import jsQR from 'jsqr';
+import { PNG } from 'pngjs';
+import { visit } from 'unist-util-visit';
+import { articleSections } from '../src/config/article-sections.ts';
+import {
+  contentModes,
+  resolveContentMode,
+  REVIEW_WATERMARK,
+  type ContentMode,
+} from '../src/config/content-mode.ts';
+import { resolveDeployment } from '../src/config/deployment.ts';
+import { site } from '../src/config/site.ts';
+import { scanArticles, type ScannedArticle } from '../src/lib/articles/scan.ts';
+import { isPublishable } from '../src/lib/articles/schema.ts';
+import { splitCitations } from '../src/lib/markdown/citations.ts';
+import { parseMarkdown } from '../src/lib/markdown/parse.ts';
+import { root } from './lib/git.ts';
+import { report } from './lib/report.ts';
+
+const staticPages = ['', 'articles/', 'about/', 'disclaimer/', 'privacy/'];
+const requiredFiles = [
+  '404.html',
+  'apple-touch-icon.png',
+  'favicon.svg',
+  'og-image.png',
+  'robots.txt',
+  'rss.xml',
+  'search-index.json',
+  'sitemap.xml',
+];
+const textFile = /\.(?:html|css|js|json|xml|txt|svg)$/;
+
+interface Output {
+  files: Set<string>;
+  text: Map<string, string>;
+  directory: string;
+}
+
+export async function findDistProblems(
+  mode: ContentMode,
+  directory = path.join(root, contentModes[mode].outDir),
+): Promise<string[]> {
+  const { site: origin, base } = resolveDeployment();
+  const home = origin + (base === '/' ? '/' : `${base}/`);
+
+  const { articles: all } = await scanArticles(root, [
+    ...new Set(Object.values(contentModes).flatMap(({ sources }) => [...sources])),
+  ]);
+  const sources: readonly string[] = contentModes[mode].sources;
+  const published = all.filter(
+    ({ file, data }) => sources.includes(path.posix.dirname(file)) && isPublishable(data),
+  );
+  const hidden = all.filter((article) => !published.includes(article));
+
+  const output = await readOutput(directory);
+  if (output.files.size === 0) return [`找不到建置結果：${directory}，請先執行建置`];
+
+  return [
+    ...checkFiles(output, published),
+    ...checkLeaks(output, published, hidden),
+    ...[...output.text]
+      .filter(([file]) => file.endsWith('.html'))
+      .flatMap(([file, html]) => checkPage(output, file, html, home, mode)),
+    ...checkLists(output, published, home, base),
+    ...(await checkQrCodes(output, published, home)),
+  ];
+}
+
+async function readOutput(directory: string): Promise<Output> {
+  const entries = await readdir(directory, { recursive: true, withFileTypes: true }).catch(() => []);
+  const files = entries
+    .filter((entry) => entry.isFile())
+    .map((entry) =>
+      path.relative(directory, path.join(entry.parentPath, entry.name)).split(path.sep).join('/'),
+    );
+  const text = new Map<string, string>();
+  for (const file of files.filter((name) => textFile.test(name))) {
+    text.set(file, await readFile(path.join(directory, file), 'utf8'));
+  }
+  return { files: new Set(files), text, directory };
+}
+
+/** 該有的檔案都有，文章與 QR code 的數量剛好相符 */
+function checkFiles({ files }: Output, published: ScannedArticle[]): string[] {
+  const expected = new Set([
+    ...requiredFiles,
+    ...staticPages.map((page) => `${page}index.html`),
+    ...published.flatMap(({ data }) => [
+      `qr/${data.slug}.png`,
+      ...[data.slug, ...data.aliases].map((slug) => `articles/${slug}/index.html`),
+    ]),
+  ]);
+  const missing = [...expected].filter((file) => !files.has(file));
+  const unexpected = [...files].filter(
+    (file) => !expected.has(file) && !/^_astro\/[\w.-]+\.(?:css|js)$/.test(file),
+  );
+  return [
+    ...missing.map((file) => `缺少檔案：${file}`),
+    ...unexpected.map((file) => `出現不應該公開的檔案：${file}`),
+  ];
+}
+
+/** 未核准文章的網址與句子，不可以出現在任何檔案 */
+function checkLeaks(
+  { text }: Output,
+  published: ScannedArticle[],
+  hidden: ScannedArticle[],
+): string[] {
+  const allowed = new Set(published.flatMap(sentences));
+  const allowedSlugs = new Set(published.flatMap(({ data }) => [data.slug, ...data.aliases]));
+  const problems: string[] = [];
+
+  for (const [file, content] of text) {
+    for (const mark of [REVIEW_WATERMARK, '【待審稿】', '【待填寫']) {
+      if (content.includes(mark)) problems.push(`${file} 含有審稿專用文字「${mark}」`);
+    }
+    for (const article of hidden) {
+      const { slug } = article.data;
+      const leaked =
+        (!allowedSlugs.has(slug) && content.includes(`/${slug}/`)) ||
+        sentences(article).some((sentence) => !allowed.has(sentence) && content.includes(sentence));
+      if (leaked) problems.push(`${file} 含有未核准文章的內容：${article.file}`);
+    }
+  }
+  return problems;
+}
+
+/** 文章中足以辨識出處的句子（12 個字以上） */
+function sentences({ data, body }: ScannedArticle): string[] {
+  const found = [data.summary, data.scopeNote, ...data.keyPoints];
+  visit(parseMarkdown(body), 'text', (node) => {
+    for (const part of splitCitations(node.value)) {
+      if (part.type === 'text') found.push(part.value.trim());
+    }
+  });
+  return found.filter((sentence) => sentence.length >= 12).map(escapeHtml);
+}
+
+function checkPage(
+  output: Output,
+  file: string,
+  html: string,
+  home: string,
+  mode: ContentMode,
+): string[] {
+  const problems: string[] = [];
+  const fail = (message: string) => problems.push(`${file}：${message}`);
+  const isRedirect = html.includes('http-equiv="refresh"');
+  const route = file === '404.html' ? file : file.replace(/index\.html$/, '');
+
+  if (!html.includes(`<html lang="${site.language}"`)) fail('缺少語言設定');
+  if (!/<title>[^<]+<\/title>/.test(html)) fail('缺少標題');
+
+  if (!isRedirect) {
+    if (html.match(/<h1[\s>]/g)?.length !== 1) fail('必須剛好有一個 h1');
+    for (const name of ['description', 'author']) {
+      if (!new RegExp(`<meta name="${name}" content="[^"]+"`).test(html)) fail(`缺少 ${name}`);
+    }
+    for (const name of ['og:title', 'og:description', 'og:url', 'og:image']) {
+      if (!html.includes(`<meta property="${name}" content="`)) fail(`缺少 ${name}`);
+    }
+    if (!html.includes('http-equiv="content-security-policy"')) fail('缺少內容安全政策（CSP）');
+    const canonical = `<link rel="canonical" href="${home}${route}">`;
+    const shouldIndex = mode === 'production' && file !== '404.html';
+    if (shouldIndex && !html.includes(canonical)) fail('canonical 網址不正確');
+    if (!shouldIndex && !html.includes('<meta name="robots" content="noindex">')) {
+      fail('這一頁不應該被搜尋引擎收錄');
+    }
+  }
+
+  for (const [, json] of html.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/gs)) {
+    try {
+      JSON.parse(json ?? '');
+    } catch {
+      fail('結構化資料不是有效的 JSON');
+    }
+  }
+
+  if (/<(?:iframe|embed|object|video|audio)[\s>]/.test(html)) fail('不可嵌入外部內容');
+  if (/<form[^>]*\saction=/.test(html)) fail('表單不可以送出資料');
+
+  for (const [, tag, attributes] of html.matchAll(/<([a-z][a-z0-9-]*)(\s[^>]*)>/g)) {
+    for (const [, , value] of (attributes ?? '').matchAll(/\s(href|src)="([^"]*)"/g)) {
+      const problem = checkLink(output, file, tag!, unescapeHtml(value ?? ''), home);
+      if (problem) fail(problem);
+    }
+  }
+  return problems;
+}
+
+function checkLink(
+  { files, text }: Output,
+  file: string,
+  tag: string,
+  link: string,
+  home: string,
+): string | null {
+  const url = new URL(link, home + file.replace(/index\.html$/, ''));
+  if (url.origin !== new URL(home).origin) {
+    if (url.protocol !== 'https:') return `不允許的連結：${link}`;
+    return tag === 'a' ? null : `載入了第三方資源：${link}`;
+  }
+  if (!url.href.startsWith(home)) return `連結沒有包含網站路徑（base path）：${link}`;
+
+  const target = decodeURIComponent(url.pathname.slice(new URL(home).pathname.length));
+  const page = target === '' || target.endsWith('/') ? `${target}index.html` : target;
+  if (!files.has(page)) {
+    return files.has(`${target}/index.html`) ? `連結結尾少了斜線：${link}` : `連結無法開啟：${link}`;
+  }
+  const anchor = decodeURIComponent(url.hash.slice(1));
+  if (anchor && !text.get(page)?.includes(` id="${anchor}"`)) return `找不到錨點：${link}`;
+  return null;
+}
+
+/** Sitemap、RSS、搜尋索引與文章頁都只包含已核准的文章，一篇不多、一篇不少 */
+function checkLists(
+  { text }: Output,
+  published: ScannedArticle[],
+  home: string,
+  base: string,
+): string[] {
+  const problems: string[] = [];
+  const prefix = base === '/' ? '' : base;
+  const routes = published.map(({ data }) => `articles/${data.slug}/`);
+  const compare = (name: string, actual: string[], expected: string[]) => {
+    const difference = [
+      ...expected.filter((url) => !actual.includes(url)).map((url) => `缺少 ${url}`),
+      ...actual.filter((url) => !expected.includes(url)).map((url) => `多出 ${url}`),
+    ];
+    if (difference.length > 0) problems.push(`${name}：${difference.join('、')}`);
+  };
+  const tags = (file: string, tag: string) =>
+    [...(text.get(file) ?? '').matchAll(new RegExp(`<${tag}>([^<]+)</${tag}>`, 'g'))].map(
+      ([, value]) => value!,
+    );
+
+  compare('sitemap.xml', tags('sitemap.xml', 'loc'), [...staticPages, ...routes].map((r) => home + r));
+  compare('rss.xml', tags('rss.xml', 'link'), ['', ...routes].map((route) => home + route));
+
+  const index: { url: string }[] = JSON.parse(text.get('search-index.json') ?? '[]');
+  compare('search-index.json', index.map(({ url }) => url), routes.map((r) => `${prefix}/${r}`));
+
+  for (const { data } of published) {
+    const html = text.get(`articles/${data.slug}/index.html`) ?? '';
+    const missing = articleSections.filter(({ id }) => !html.includes(` id="${id}"`));
+    if (missing.length > 0) {
+      problems.push(`${data.slug} 缺少段落：${missing.map(({ heading }) => heading).join('、')}`);
+    }
+  }
+  return problems;
+}
+
+async function checkQrCodes(
+  { directory, files }: Output,
+  published: ScannedArticle[],
+  home: string,
+): Promise<string[]> {
+  const problems: string[] = [];
+  for (const { data } of published) {
+    const file = `qr/${data.slug}.png`;
+    if (!files.has(file)) continue; // 已在 checkFiles 回報
+    const image = PNG.sync.read(await readFile(path.join(directory, file)));
+    const decoded = jsQR(new Uint8ClampedArray(image.data), image.width, image.height)?.data;
+    const expected = `${home}articles/${data.slug}/`;
+    if (decoded !== expected) {
+      problems.push(`${file} 掃描結果是「${decoded ?? '無法辨識'}」，應為 ${expected}`);
+    }
+  }
+  return problems;
+}
+
+function escapeHtml(value: string): string {
+  return value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+}
+
+function unescapeHtml(value: string): string {
+  return value
+    .replaceAll('&#38;', '&')
+    .replaceAll('&quot;', '"')
+    .replaceAll('&#34;', '"')
+    .replaceAll('&#39;', "'")
+    .replaceAll('&amp;', '&');
+}
+
+if (import.meta.main) {
+  const mode = resolveContentMode();
+  report('建置結果檢查', await findDistProblems(mode), `${contentModes[mode].outDir} 全部通過`);
+}

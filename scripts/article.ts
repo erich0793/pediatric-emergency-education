@@ -1,0 +1,201 @@
+/**
+ * 文章管理
+ *
+ * npm run article                    列出所有文章與狀態
+ * npm run article new                建立新文章
+ * npm run article revise <slug>      修改已經公開的文章
+ * npm run article approve <slug>     核准文章。只有 Erich醫師本人可以決定
+ */
+import { existsSync } from 'node:fs';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { createInterface } from 'node:readline';
+import { categories, getCategory } from '../src/config/categories.ts';
+import { site } from '../src/config/site.ts';
+import { formatProblems, scanArticles } from '../src/lib/articles/scan.ts';
+import { reviewStatusLabels } from '../src/lib/articles/schema.ts';
+import { formatDate } from '../src/lib/format.ts';
+import { compareVersions } from './check-history.ts';
+import { root } from './lib/git.ts';
+
+const DRAFTS = 'private/articles';
+const PUBLIC = 'src/content/articles';
+
+/** 可預期的操作錯誤：只顯示訊息，不顯示程式細節 */
+class UsageError extends Error {}
+
+export function approvalStatement(title: string, version: string): string {
+  return `我已審閱並核准「${title}」${version}`;
+}
+
+/** 修改文章開頭設定區的單一欄位，保留其他文字與註解 */
+export function setFields(source: string, fields: Record<string, string>): string {
+  const [, open, header, rest] = /^(---\r?\n)([\s\S]*?)(\r?\n---\r?\n[\s\S]*)$/.exec(source) ?? [];
+  if (!open || header === undefined || !rest) throw new Error('找不到文章開頭的設定區');
+
+  let updated = header;
+  for (const [name, value] of Object.entries(fields)) {
+    const line = new RegExp(`^${name}:[^\\r\\n]*`, 'gm');
+    if (updated.match(line)?.length !== 1) throw new Error(`設定區應該剛好有一行 ${name}`);
+    updated = updated.replace(line, () => `${name}: ${value}`);
+  }
+  return open + updated + rest;
+}
+
+export function fillTemplate(
+  template: string,
+  values: { title: string; englishTitle: string; slug: string; category: string; today: string },
+): string {
+  const { today, ...fields } = values;
+  const quoted = Object.fromEntries(
+    Object.entries(fields).map(([name, value]) => [name, /[:#"'[\]{}]/.test(value) ? JSON.stringify(value) : value]),
+  );
+  return setFields(template, quoted).replaceAll('【待填寫：日期】', today);
+}
+
+/** 台灣時間的今天 */
+function today(): string {
+  return new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Taipei' });
+}
+
+async function list() {
+  const { articles, problems } = await scanArticles(root, [PUBLIC, DRAFTS]);
+  if (articles.length === 0) console.log('目前沒有文章。');
+  for (const { file, data } of articles) {
+    const online = data.reviewStatus === 'approved' && data.published ? '公開中' : '未公開';
+    console.log(`${online}｜${reviewStatusLabels[data.reviewStatus]}｜${data.title} ${data.version}｜${file}`);
+  }
+  // 草稿與公開版本會使用同一個網址，這是修改文章時的正常情況
+  const real = problems.filter(({ message }) => !message.startsWith('網址「'));
+  if (real.length > 0) console.log(`\n需要處理：\n${formatProblems(real)}`);
+}
+
+async function create(ask: Ask) {
+  const title = await ask('中文病名（例如：哮吼）：');
+  const englishTitle = await ask('英文病名（例如：Croup）：');
+  const suggested = englishTitle.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  const slug = (await ask(`網址代號，公開後不可更改（直接按 Enter 使用 ${suggested}）：`)) || suggested;
+  if (!title || !englishTitle || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) {
+    throw new UsageError('病名不可空白，網址代號只能使用小寫英文、數字與連字號。');
+  }
+
+  categories.forEach(({ name }, index) => console.log(`  ${index + 1}. ${name}`));
+  const category = categories[Number(await ask('分類（輸入數字）：')) - 1];
+  if (!category) throw new UsageError('沒有這個分類。');
+
+  const file = `${DRAFTS}/${slug}.md`;
+  if (existsSync(path.join(root, file)) || existsSync(path.join(root, PUBLIC, `${slug}.md`))) {
+    throw new UsageError(`已經有網址代號是 ${slug} 的文章。`);
+  }
+  const template = await readFile(path.join(root, 'templates/article-template.md'), 'utf8');
+  await mkdir(path.join(root, DRAFTS), { recursive: true });
+  await writeFile(
+    path.join(root, file),
+    fillTemplate(template, { title, englishTitle, slug, category: category.id, today: today() }),
+  );
+  console.log(`\n已建立 ${file}\n請把所有【待填寫】換成內容，再執行 npm run check:drafts。`);
+}
+
+async function revise(slug: string) {
+  const { articles } = await scanArticles(root, [PUBLIC]);
+  const current = articles.find(({ data }) => data.slug === slug);
+  if (!current) throw new UsageError(`${PUBLIC} 沒有 ${slug} 這篇文章。`);
+  const draft = `${DRAFTS}/${path.posix.basename(current.file)}`;
+  if (existsSync(path.join(root, draft))) throw new UsageError(`${draft} 已經有修改中的草稿。`);
+
+  const [major, minor] = current.data.version.split('.').map(Number);
+  const version = `${major}.${minor! + 1}.0`;
+  const source = await readFile(path.join(root, current.file), 'utf8');
+  await mkdir(path.join(root, DRAFTS), { recursive: true });
+  await writeFile(
+    path.join(root, draft),
+    setFields(source, {
+      version,
+      updatedAt: today(),
+      reviewStatus: 'pending_review',
+      reviewedAt: 'null',
+      reviewer: 'null',
+      published: 'false',
+    }),
+  );
+  console.log(`已建立修改用的草稿：${draft}（版本 ${version}）\n重新核准之前，網站會繼續顯示原本的 ${current.data.version} 版。`);
+}
+
+async function approve(slug: string, ask: Ask) {
+  const { articles, problems } = await scanArticles(root, [DRAFTS]);
+  const draft = articles.find(({ data }) => data.slug === slug);
+  const draftProblems = problems.filter(({ file }) => file === `${DRAFTS}/${slug}.md` || file === draft?.file);
+  if (draftProblems.length > 0) {
+    throw new UsageError(`檢查沒有通過，無法核准：\n${formatProblems(draftProblems)}`);
+  }
+  if (!draft) throw new UsageError(`${DRAFTS} 沒有 ${slug} 這篇文章。`);
+
+  const { data } = draft;
+  const unverified = data.references.filter(({ verified }) => !verified);
+  if (unverified.length > 0) {
+    throw new UsageError(`還有待查證的參考資料，無法核准：${unverified.map(({ id }) => id).join('、')}`);
+  }
+  const target = `${PUBLIC}/${path.posix.basename(draft.file)}`;
+  const online = (await scanArticles(root, [PUBLIC])).articles.find((item) => item.data.slug === slug);
+  if (online && compareVersions(data.version, online.data.version) <= 0) {
+    throw new UsageError(`版本必須大於公開中的 ${online.data.version}，目前是 ${data.version}。`);
+  }
+
+  const statement = approvalStatement(data.title, data.version);
+  const abstracts = data.references.filter(({ abstractOnly }) => abstractOnly).length;
+  console.log(`
+文章：${data.title}（${data.englishTitle}）
+分類：${getCategory(data.category).name}
+版本：${data.version}，更新日期 ${formatDate(data.updatedAt)}
+參考資料：${data.references.length} 筆，其中 ${abstracts} 筆只核對過論文摘要
+
+核准代表 ${site.author}本人已經逐字審閱內容、警訊與參考資料。
+檢查表請見 MEDICAL_REVIEW.md。這個決定不能由 AI 工具代替。
+
+請輸入下面這句話完成核准，輸入其他內容會取消：
+${statement}`);
+  if ((await ask('> ')) !== statement) throw new UsageError('文字不相符，沒有核准，檔案維持原狀。');
+
+  const approved = setFields(await readFile(path.join(root, draft.file), 'utf8'), {
+    reviewStatus: 'approved',
+    reviewedAt: today(),
+    reviewer: site.author,
+    published: 'true',
+  });
+  await mkdir(path.join(root, PUBLIC), { recursive: true });
+  await writeFile(path.join(root, target), approved);
+  await rm(path.join(root, draft.file));
+  console.log(`\n已核准，檔案移到 ${target}\n合併到 main 分支之後，文章才會出現在網站上。`);
+}
+
+type Ask = (question: string) => Promise<string>;
+
+/** 逐行讀取回答；輸入中斷時視為空白，不會當成同意 */
+function createPrompt() {
+  const reader = createInterface({ input: process.stdin });
+  const answers = reader[Symbol.asyncIterator]();
+  const ask: Ask = async (question) => {
+    process.stdout.write(question);
+    const { value, done } = await answers.next();
+    return done ? '' : value.trim();
+  };
+  return { ask, close: () => reader.close() };
+}
+
+if (import.meta.main) {
+  const [command, slug] = process.argv.slice(2);
+  const { ask, close } = createPrompt();
+  try {
+    if (!command) await list();
+    else if (command === 'new') await create(ask);
+    else if (command === 'revise' && slug) await revise(slug);
+    else if (command === 'approve' && slug) await approve(slug, ask);
+    else throw new UsageError('用法：npm run article [new | revise <slug> | approve <slug>]');
+  } catch (error) {
+    if (!(error instanceof UsageError)) throw error;
+    console.error(`\n${error.message}`);
+    process.exitCode = 1;
+  } finally {
+    close();
+  }
+}
