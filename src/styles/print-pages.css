@@ -179,9 +179,15 @@
 
 /* 12pt 放不下時，src/scripts/handout.ts 會加上 data-columns，較長的清單改成兩欄，字才不會太小 */
 .handout[data-columns] .care-box__content ul:has(> :nth-child(5)) {
+  padding-left: 0;
   columns: 2;
-  column-gap: 1.8em;
+  column-gap: 1em;
   column-rule: 1px solid var(--line-strong);
+}
+
+/* 縮排放在每一項，第二欄的圓點才不會壓在分隔線上 */
+.handout[data-columns] .care-box__content ul:has(> :nth-child(5)) > li {
+  margin-left: 1.25em;
 }
 
 .care-box__condition {

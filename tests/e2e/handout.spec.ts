@@ -113,6 +113,22 @@ test('三種就醫等級各有文字標籤與不同的框線，附加條件的�
   expect(new Set(borders).size).toBe(borders.length); // 黑白列印時仍然可以分辨
 });
 
+/** 第二欄的文字離欄間分隔線幾個字寬。圓點畫在文字左側約一個字寬內，太近時會壓在線上 */
+async function bulletSpace(page: Page) {
+  await page.emulateMedia({ media: 'print' });
+  const space = await page.locator('.handout .care-box ul').evaluateAll((lists) => {
+    const list = lists.find((item) => getComputedStyle(item).columnCount === '2')!;
+    const style = getComputedStyle(list);
+    const box = list.getBoundingClientRect();
+    const [left, right] = [parseFloat(style.paddingLeft), parseFloat(style.paddingRight)];
+    const line = box.left + left + (box.width - left - right) / 2;
+    const second = Math.max(...[...list.children].map((item) => item.getBoundingClientRect().left));
+    return (second - line) / parseFloat(style.fontSize);
+  });
+  await page.emulateMedia({ media: null });
+  return space;
+}
+
 test('內容較多時先改成兩欄，再縮小字級，仍然放在一張 A4', async ({ page, browserName }) => {
   test.skip(browserName !== 'chromium', '只有 Chromium 可以在測試中產生 PDF');
   await page.goto('articles/sample-second/handout/');
@@ -142,6 +158,7 @@ test('內容較多時先改成兩欄，再縮小字級，仍然放在一張 A4',
   await addUntil(async () => (await columns('print')).includes('2'));
   expect(await size()).toBe(12);
   expect((await columns('print')).filter((count) => count === '2')).toHaveLength(1);
+  expect(await bulletSpace(page)).toBeGreaterThan(1.2);
   expect(new Set(await columns(null))).toEqual(new Set(['auto']));
   expect(await printedPages(page)).toHaveLength(1);
 
