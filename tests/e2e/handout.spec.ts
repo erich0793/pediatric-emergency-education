@@ -113,19 +113,40 @@ test('三種就醫等級各有文字標籤與不同的框線，附加條件的�
   expect(new Set(borders).size).toBe(borders.length); // 黑白列印時仍然可以分辨
 });
 
-test('內容較多時縮小字級，仍然放在一張 A4', async ({ page, browserName }) => {
+test('內容較多時先改成兩欄，再縮小字級，仍然放在一張 A4', async ({ page, browserName }) => {
   test.skip(browserName !== 'chromium', '只有 Chromium 可以在測試中產生 PDF');
   await page.goto('articles/sample-second/handout/');
   const size = () =>
     page.evaluate(() => parseFloat(document.documentElement.style.getPropertyValue('--handout-size')));
+  const columns = async (media: 'print' | null) => {
+    await page.emulateMedia({ media });
+    const counts = await page
+      .locator('.handout .care-box ul')
+      .evaluateAll((lists) => lists.map((list) => getComputedStyle(list).columnCount));
+    await page.emulateMedia({ media: null }); // 下一次開啟頁面時，要和真實情況一樣從螢幕開始
+    return counts;
+  };
   expect(await size()).toBe(12);
+  expect(new Set(await columns('print'))).toEqual(new Set(['auto']));
 
-  // 逐次增加，直到字級開始縮小
-  for (let items = 4; items <= 60; items += 4) {
-    await page.unrouteAll();
-    await openLongHandout(page, items);
-    if ((await size()) < 12) break;
-  }
+  // 逐次增加，直到改成兩欄：字級不變，短的清單與螢幕閱讀都維持一欄
+  let items = 0;
+  const addUntil = async (isDone: () => Promise<boolean>) => {
+    while (items < 120) {
+      items += 4;
+      await page.unrouteAll();
+      await openLongHandout(page, items);
+      if (await isDone()) return;
+    }
+  };
+  await addUntil(async () => (await columns('print')).includes('2'));
+  expect(await size()).toBe(12);
+  expect((await columns('print')).filter((count) => count === '2')).toHaveLength(1);
+  expect(new Set(await columns(null))).toEqual(new Set(['auto']));
+  expect(await printedPages(page)).toHaveLength(1);
+
+  // 繼續增加，直到字級開始縮小
+  await addUntil(async () => (await size()) < 12);
   expect(await size()).toBeLessThan(12);
   expect(await size()).toBeGreaterThanOrEqual(10);
   expect(await printedPages(page)).toHaveLength(1);
@@ -133,7 +154,7 @@ test('內容較多時縮小字級，仍然放在一張 A4', async ({ page, brows
 
 test('縮到最小仍然放不下時接到第二頁，不會裁掉內容', async ({ page, browserName }) => {
   test.skip(browserName !== 'chromium', '只有 Chromium 可以在測試中產生 PDF');
-  await openLongHandout(page, 40);
+  await openLongHandout(page, 120);
   expect((await printedPages(page)).length).toBeGreaterThan(1);
   expect(await smallestPrintedFont(page)).toBeGreaterThanOrEqual(9.99);
   const clipped = await page.locator('.handout, .handout *').evaluateAll((elements) =>

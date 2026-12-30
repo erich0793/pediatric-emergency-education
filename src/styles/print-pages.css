@@ -2,7 +2,7 @@
 @page {
   size: A4;
   /* 更改邊界時，也要更改 src/scripts/handout.ts 的 PAGE_HEIGHT 與下方的量測寬度 */
-  margin: 12mm;
+  margin: 10mm;
 }
 
 .print-actions {
@@ -42,13 +42,13 @@
   /* 較小的文字也不會小於 10pt */
   --handout-small: max(10pt, 0.85em);
   font-size: var(--handout-size, 12pt);
-  line-height: 1.45;
+  line-height: 1.4;
 }
 
 .handout > * + *,
 .handout .care-box,
 .handout__text {
-  margin-top: 0.6em;
+  margin-top: 0.45em;
 }
 
 .handout__site {
@@ -174,7 +174,14 @@
 }
 
 .care-box__content {
-  padding: 0.4em 0.8em;
+  padding: 0.25em 0.8em;
+}
+
+/* 12pt 放不下時，src/scripts/handout.ts 會加上 data-columns，較長的清單改成兩欄，字才不會太小 */
+.handout[data-columns] .care-box__content ul:has(> :nth-child(5)) {
+  columns: 2;
+  column-gap: 1.8em;
+  column-rule: 1px solid var(--line-strong);
 }
 
 .care-box__condition {
@@ -194,10 +201,10 @@
   min-width: 0;
 }
 
-/* 含四周的空白共 30mm */
+/* 含四周的空白共 28mm */
 .handout__qr {
   flex: none;
-  width: 30mm;
+  width: 28mm;
 }
 
 .handout__more {
@@ -211,7 +218,7 @@
     position: absolute;
     top: 0;
     left: 0;
-    width: 186mm;
+    width: 190mm;
     visibility: hidden;
   }
 
@@ -225,6 +232,11 @@
     background: var(--surface);
     font-size: var(--text-base);
     line-height: 1.6;
+  }
+
+  /* 在螢幕上閱讀時維持一欄 */
+  .handout[data-columns]:not([data-measure]) .care-box__content ul:has(> :nth-child(5)) {
+    columns: auto;
   }
 }
 
@@ -305,7 +317,7 @@
     break-after: auto;
   }
 
-  /* 可以列印的範圍是 186 × 273mm：3 欄 4 列，加上間距與頁首仍有餘裕 */
+  /* 可以列印的範圍是 190 × 277mm：3 欄 4 列，加上間距與頁首仍有餘裕 */
   .qr-grid {
     grid-template-columns: repeat(3, 1fr);
     grid-auto-rows: 61mm;
