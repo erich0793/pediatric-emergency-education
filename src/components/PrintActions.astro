@@ -1,0 +1,15 @@
+---
+/** 列印用頁面最上方的按鈕，列印時不會出現。slot 可以放其他按鈕。 */
+import Icon from './Icon.astro';
+---
+
+<div class="print-actions">
+  <button class="button button--primary" type="button" hidden data-print>
+    <Icon name="print" />列印
+  </button>
+  <slot />
+</div>
+
+<script>
+  import '../scripts/print.ts';
+</script>

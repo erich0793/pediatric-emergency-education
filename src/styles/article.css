@@ -269,6 +269,17 @@
   outline-offset: -3px;
 }
 
+/* 指引類文章的標題比較長，數量也不固定，改成一列一個並靠左對齊 */
+.toc--guide ol {
+  grid-template-columns: 1fr;
+}
+
+.toc--guide a {
+  justify-content: start;
+  padding: var(--space-2) var(--space-3);
+  line-height: var(--leading-heading);
+}
+
 .toc a:hover {
   text-decoration: underline;
 }
@@ -321,6 +332,10 @@
     justify-content: start;
     border-bottom: 1px solid var(--line);
     background: none;
+  }
+
+  .toc--guide a {
+    padding-inline: 0;
   }
 }
 

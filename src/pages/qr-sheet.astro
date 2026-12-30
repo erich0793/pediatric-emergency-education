@@ -1,0 +1,76 @@
+---
+/**
+ * QR code 總覽：醫護人員列印後張貼或裁切使用，每張 A4 固定 12 個。
+ * 不放進選單與 Sitemap，也不讓搜尋引擎收錄；只列出已公開的文章。
+ */
+import '../styles/print-pages.css';
+import EmptyState from '../components/EmptyState.astro';
+import PrintActions from '../components/PrintActions.astro';
+import { categories } from '../config/categories.ts';
+import { site } from '../config/site.ts';
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { getArticles } from '../lib/articles/published.ts';
+import { createQrSvg } from '../lib/qr.ts';
+import { articleRoute, toAbsoluteUrl, toPath } from '../lib/url.ts';
+
+const PER_PAGE = 12;
+
+const articles = await getArticles();
+const items = await Promise.all(
+  categories.flatMap((category) =>
+    articles
+      .filter(({ data }) => data.category === category.id)
+      .map(async ({ data }) => ({
+        title: data.title,
+        category: category.name,
+        svg: await createQrSvg(toAbsoluteUrl(articleRoute(data.slug))),
+      })),
+  ),
+);
+const pages = Array.from({ length: Math.ceil(items.length / PER_PAGE) }, (_, index) =>
+  items.slice(index * PER_PAGE, (index + 1) * PER_PAGE),
+);
+---
+
+<BaseLayout
+  title="QR code 總覽"
+  description="已公開文章的 QR code，供醫護人員列印。"
+  route="/qr-sheet/"
+  noindex
+  plain
+>
+  <header class="page-header qr-sheet__header">
+    <h1>QR code 總覽</h1>
+    <p>供醫護人員列印，每張 A4 有 {PER_PAGE} 個。用手機相機掃描，即可直接開啟文章。</p>
+  </header>
+
+  {
+    pages.length > 0 ? (
+      <PrintActions>
+        <a class="button" href={toPath('/articles/')}>看疾病列表</a>
+      </PrintActions>
+    ) : (
+      <EmptyState />
+    )
+  }
+  {
+    pages.map((page, index) => (
+      <section class="qr-page">
+        <h2 class="qr-page__title">
+          {site.name}（第 {index + 1} 頁，共 {pages.length} 頁）
+        </h2>
+        <ul class="qr-grid">
+          {page.map(({ title, category, svg }) => (
+            <li class="qr-item">
+              <p class="qr-item__category">{category}</p>
+              <p class="qr-item__title">{title}</p>
+              <div class="qr-item__code" role="img" aria-label={`「${title}」文章的 QR code`}>
+                <Fragment set:html={svg} />
+              </div>
+            </li>
+          ))}
+        </ul>
+      </section>
+    ))
+  }
+</BaseLayout>

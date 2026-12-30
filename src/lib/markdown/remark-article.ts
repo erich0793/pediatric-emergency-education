@@ -2,7 +2,7 @@ import type { Blockquote, Heading, PhrasingContent, Root, RootContent } from 'md
 import { toString } from 'mdast-util-to-string';
 import { SKIP, visit } from 'unist-util-visit';
 import type { VFile } from 'vfile';
-import { FAQ_SECTION_ID, writtenSections } from '../../config/article-sections.ts';
+import { FAQ_SECTION_ID, identifySections, writtenSections } from '../../config/article-sections.ts';
 import { calloutTypes, findCalloutMarker, isCalloutType } from './callouts.ts';
 import { splitCitations } from './citations.ts';
 
@@ -22,8 +22,13 @@ export function remarkArticle() {
     transformCallouts(tree);
     transformCitations(tree, referenceNumbers(file));
     wrapTables(tree);
-    tree.children = groupSections(tree.children);
+    tree.children = groupSections(tree.children, isGuide(file));
   };
+}
+
+/** 指引類文章可以自訂大標題；標題的數量與順序已經由 body-rules.ts 檢查 */
+function isGuide(file: VFile): boolean {
+  return file.data.astro?.frontmatter?.kind === 'guide';
 }
 
 /** 參考資料的編號就是它在 front matter 清單中的順序 */
@@ -109,20 +114,20 @@ function wrapTables(tree: Root) {
   });
 }
 
-const sectionIdByHeading = new Map<string, string>(
-  writtenSections.map((section) => [section.heading, section.id]),
-);
-
-function groupSections(nodes: RootContent[]): RootContent[] {
+function groupSections(nodes: RootContent[], allowCustomHeadings: boolean): RootContent[] {
   const groups = splitByHeading(nodes, 2);
+  const titles = groups.flatMap(({ heading }) => (heading ? [toString(heading).trim()] : []));
+  const ids = identifySections(titles).map(({ id }) => id);
+
+  const unknown = titles.find((title) => !writtenSections.some(({ heading }) => heading === title));
+  if (unknown !== undefined && !allowCustomHeadings) {
+    throw new Error(`文章出現未定義的大標題「${unknown}」，請依照文章模板的標題撰寫`);
+  }
 
   return groups.map(({ heading, content }) => {
     if (!heading) return wrap('div', { className: ['article-preamble'] }, content);
 
-    const title = toString(heading).trim();
-    const id = sectionIdByHeading.get(title);
-    if (!id) throw new Error(`文章出現未定義的大標題「${title}」，請依照文章模板的標題撰寫`);
-
+    const id = ids.shift()!;
     setHeadingId(heading, id);
     const body = id === FAQ_SECTION_ID ? groupQuestions(content) : content;
     return wrap('section', { className: ['article-section'] }, [heading, ...body]);

@@ -4,7 +4,12 @@ import { visit } from 'unist-util-visit';
 import {
   DANGER_SECTION_ID,
   FAQ_SECTION_ID,
+  generatedSections,
+  guideRules,
+  identifySections,
   writtenSections,
+  type ArticleKind,
+  type ArticleSection,
 } from '../../config/article-sections.ts';
 import { calloutTypes, findCalloutMarker, isCalloutType } from '../markdown/callouts.ts';
 import { findMalformedCitations, splitCitations } from '../markdown/citations.ts';
@@ -30,12 +35,12 @@ const vagueUrgency = /(?:[儘盡][快早]|立即|立刻|馬上|趕快|提早)(?:
 /** 檢查文章內文，回傳問題清單；空陣列代表通過。 */
 export function findBodyProblems(
   body: string,
-  article: Pick<Article, 'references' | 'keyPoints' | 'summary' | 'scopeNote'>,
+  article: Pick<Article, 'kind' | 'references' | 'keyPoints' | 'summary' | 'scopeNote'>,
 ): string[] {
   const tree = parseMarkdown(body);
   const text = [body, article.summary, article.scopeNote, ...article.keyPoints].join('\n');
   return [
-    ...checkHeadings(tree),
+    ...checkHeadings(tree, article.kind),
     ...checkLeftoverSyntax(tree),
     ...checkCitations(tree, article),
     ...checkCallouts(tree),
@@ -46,7 +51,9 @@ export function findBodyProblems(
   ];
 }
 
-function checkHeadings(tree: Root): string[] {
+const headingOf = (id: string) => writtenSections.find((section) => section.id === id)!.heading;
+
+function checkHeadings(tree: Root, kind: ArticleKind): string[] {
   const problems: string[] = [];
   const headings = tree.children.filter((node): node is Heading => node.type === 'heading');
 
@@ -55,6 +62,17 @@ function checkHeadings(tree: Root): string[] {
   }
 
   const actual = headings.filter((heading) => heading.depth === 2).map(headingText);
+  problems.push(...(kind === 'guide' ? checkGuideHeadings(actual) : checkDiseaseHeadings(actual)));
+
+  for (const { title, content } of sections(tree)) {
+    if (content.length === 0) problems.push(`「${title}」沒有內容`);
+  }
+  return problems;
+}
+
+/** 疾病文章：標題文字與順序必須與模板完全相同 */
+function checkDiseaseHeadings(actual: string[]): string[] {
+  const problems: string[] = [];
   const expected = writtenSections.map((section) => section.heading);
   const missing = expected.filter((title) => !actual.includes(title));
   const unknown = actual.filter((title) => !(expected as string[]).includes(title));
@@ -64,9 +82,29 @@ function checkHeadings(tree: Root): string[] {
   if (missing.length === 0 && unknown.length === 0 && actual.join() !== expected.join()) {
     problems.push(`大標題的順序或數量不正確，應為：${expected.join(' → ')}`);
   }
+  return problems;
+}
 
-  for (const { title, content } of sections(tree)) {
-    if (content.length === 0) problems.push(`「${title}」沒有內容`);
+/** 指引類文章：標題可以自訂，但最後一定要說明何時就醫，常見問題也要使用固定標題才檢查得到 */
+function checkGuideHeadings(actual: string[]): string[] {
+  const { minSections, maxSections } = guideRules;
+  const problems: string[] = [];
+  const danger = headingOf(DANGER_SECTION_ID);
+  const faq = headingOf(FAQ_SECTION_ID);
+
+  if (actual.length < minSections || actual.length > maxSections) {
+    problems.push(
+      `指引類文章的大標題必須是 ${minSections} 到 ${maxSections} 個，目前有 ${actual.length} 個`,
+    );
+  }
+  if (actual.at(-1) !== danger) problems.push(`指引類文章的最後一個大標題必須是「${danger}」`);
+
+  const repeated = actual.filter((title, index) => actual.indexOf(title) !== index);
+  if (repeated.length > 0) problems.push(`大標題重複：${[...new Set(repeated)].join('、')}`);
+
+  const similar = actual.filter((title) => title !== faq && /常見問題|問與答|Q\s*&\s*A|FAQ/i.test(title));
+  if (similar.length > 0) {
+    problems.push(`常見問題的大標題必須寫成「${faq}」，目前是：${similar.join('、')}`);
   }
   return problems;
 }
@@ -185,10 +223,16 @@ export function extractQuestions(
   return questions;
 }
 
+/** 文章的所有段落，包含自動產生的段落，供目錄與建置檢查使用 */
+export function listSections(body: string): ArticleSection[] {
+  const written = sections(parseMarkdown(body)).map(({ title }) => title);
+  return [...identifySections(written), ...generatedSections];
+}
+
 /** 取出常見問題以外的句子與清單項目，以及所在段落的錨點，供搜尋使用 */
 export function extractPassages(body: string): { id: string; text: string }[] {
   return sections(parseMarkdown(body)).flatMap(({ id, content }) =>
-    id && id !== FAQ_SECTION_ID
+    id !== FAQ_SECTION_ID
       ? content.flatMap(sentencesOf).map((text) => ({ id, text }))
       : [],
   );
@@ -232,17 +276,16 @@ function citedIds(node: Root | Blockquote): Set<string> {
 }
 
 function sections(tree: Root) {
-  const result: { id: string | undefined; title: string; content: RootContent[] }[] = [];
+  const groups: { title: string; content: RootContent[] }[] = [];
   for (const node of tree.children) {
     if (node.type === 'heading' && node.depth === 2) {
-      const title = headingText(node);
-      const id = writtenSections.find((section) => section.heading === title)?.id;
-      result.push({ id, title, content: [] });
+      groups.push({ title: headingText(node), content: [] });
     } else {
-      result.at(-1)?.content.push(node);
+      groups.at(-1)?.content.push(node);
     }
   }
-  return result;
+  const ids = identifySections(groups.map(({ title }) => title)).map(({ id }) => id);
+  return groups.map((group, index) => ({ id: ids[index]!, ...group }));
 }
 
 function headingText(heading: Heading): string {

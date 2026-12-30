@@ -26,12 +26,18 @@
   --amber-ink: #5a4000;
   --amber-soft: #fff4d6;
   --amber-line: #d79a1e;
+  --amber-strong: #8a6500;
   --marker: #ffe8a3;
 
   /* 危險警訊：紅 */
   --red-ink: #8c1d18;
   --red-soft: #fdeeec;
   --red-line: #c0392b;
+
+  /* 立即前往急診：橘，只用於一頁單張的警訊分級 */
+  --orange-ink: #7a3300;
+  --orange-soft: #fff0e2;
+  --orange-line: #c2570c;
 
   /* 字體：使用裝置內建的繁體中文字體，不下載網路字型 */
   --font-sans:

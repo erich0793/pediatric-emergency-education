@@ -7,6 +7,7 @@ summary: 這是自動化測試使用的假文章，不含任何醫學內容。
 category: other
 tags: [測試]
 searchTerms: []
+symptoms: [seizure, fever]
 ageGroup: 測試用，不適用於任何年齡
 scopeNote: 這是測試用的假文章，沒有醫學內容。
 keyPoints:

@@ -3,6 +3,7 @@ import ArticleCard from '../components/ArticleCard.astro';
 import EmergencyNotice from '../components/EmergencyNotice.astro';
 import EmptyState from '../components/EmptyState.astro';
 import SearchBox from '../components/SearchBox.astro';
+import SymptomLinks from '../components/SymptomLinks.astro';
 import { writtenSections } from '../config/article-sections.ts';
 import { categories } from '../config/categories.ts';
 import { site } from '../config/site.ts';
@@ -28,6 +29,7 @@ const countByCategory = (id: string) =>
       </header>
       <EmergencyNotice />
       <SearchBox />
+      <SymptomLinks articles={articles} />
     </div>
 
     <section class="home__articles" aria-labelledby="common">
@@ -69,7 +71,7 @@ const countByCategory = (id: string) =>
     </section>
 
     <section class="home__note note-page" aria-labelledby="note-page-title">
-      <h2 id="note-page-title">每篇筆記都會回答</h2>
+      <h2 id="note-page-title">每篇疾病筆記都會回答</h2>
       <ul>{writtenSections.map((section) => <li>{section.heading}</li>)}</ul>
     </section>
   </div>

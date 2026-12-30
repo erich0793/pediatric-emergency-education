@@ -2,6 +2,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { parseFrontmatter } from '@astrojs/markdown-remark';
 import { findBodyProblems } from './body-rules.ts';
+import { findHandoutProblems } from './handout.ts';
 import { articleSchema, type Article } from './schema.ts';
 
 export interface ScannedArticle {
@@ -82,7 +83,10 @@ async function readArticle(
   }
 
   const article: ScannedArticle = { file, data: result.data, body: parsed.content.trim() };
-  const messages = findBodyProblems(article.body, article.data);
+  const messages = [
+    ...findBodyProblems(article.body, article.data),
+    ...findHandoutProblems(article.body),
+  ];
   const unfinished = source.split('【待填寫').length - 1;
   if (unfinished > 0) messages.push(`還有 ${unfinished} 處【待填寫】沒有完成`);
   const expectedSlug = path.posix.basename(file).replace(/\.mdx?$/, '');

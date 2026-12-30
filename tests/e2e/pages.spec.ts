@@ -5,8 +5,13 @@ import { expect, test, type Page } from '@playwright/test';
 const pages = [
   ['首頁', './'],
   ['疾病列表', 'articles/'],
+  ['症狀頁', 'symptoms/fever/'],
   ['文章', 'articles/sample-approved/'],
   ['文章（MDX）', 'articles/sample-second/'],
+  ['指引類文章', 'articles/sample-guide/'],
+  ['一頁單張', 'articles/sample-approved/handout/'],
+  ['一頁單張（三種就醫等級）', 'articles/sample-second/handout/'],
+  ['QR code 總覽', 'qr-sheet/'],
   ['關於', 'about/'],
   ['使用聲明', 'disclaimer/'],
   ['隱私說明', 'privacy/'],

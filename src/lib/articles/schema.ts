@@ -1,6 +1,8 @@
 import { z } from 'astro/zod';
+import { articleKinds } from '../../config/article-sections.ts';
 import { categoryIds } from '../../config/categories.ts';
 import { site } from '../../config/site.ts';
+import { MAX_SYMPTOMS, symptomIds } from '../../config/symptoms.ts';
 
 export const REVIEW_STATUSES = [
   'draft',
@@ -88,11 +90,21 @@ export const articleSchema = z
     slug,
     /** 改過網址時，把舊的 slug 留在這裡，舊 QR code 才能轉到新網址 */
     aliases: z.array(slug).default([]),
+    /** 文章類型，決定大標題的規則，見 src/config/article-sections.ts */
+    kind: z
+      .enum(articleKinds, { error: `kind 只能是 ${articleKinds.join('、')}` })
+      .default('disease'),
     summary: text('一句話摘要').max(90, '一句話摘要請控制在 90 字以內'),
     category: z.enum(categoryIds, { error: `category 只能是 ${categoryIds.join('、')}` }),
     tags: z.array(text('標籤')).min(1, '至少需要一個標籤'),
     /** 家長可能會搜尋的說法與同義詞，例如「狗吠聲」 */
     searchTerms: z.array(text('搜尋詞')).default([]),
+    /** 首頁「您現在擔心什麼？」的症狀代號，最貼近家長說法的放最前面 */
+    symptoms: z
+      .array(z.enum(symptomIds, { error: `symptoms 只能是 ${symptomIds.join('、')}` }))
+      .max(MAX_SYMPTOMS, `symptoms 最多 ${MAX_SYMPTOMS} 個`)
+      .refine((ids) => new Set(ids).size === ids.length, 'symptoms 不可重複')
+      .default([]),
     /** 適用年齡 */
     ageGroup: text('適用年齡'),
     /** 適用限制：新生兒、早產兒、慢性病或免疫低下兒童 */

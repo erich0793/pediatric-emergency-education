@@ -1,0 +1,102 @@
+---
+/**
+ * 一頁單張：醫護人員在急診印給家長，一篇文章一張 A4。
+ *
+ * 內容全部由文章自動產生。適用限制排在重點之前，與文章頁相同，
+ * 不適用的孩子才不會直接照著重點做。
+ */
+import '../../../styles/print-pages.css';
+import PrintActions from '../../../components/PrintActions.astro';
+import { DANGER_SECTION_ID, writtenSections } from '../../../config/article-sections.ts';
+import { site } from '../../../config/site.ts';
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+import { extractHandoutBlocks } from '../../../lib/articles/handout.ts';
+import { getArticles, type ArticleEntry } from '../../../lib/articles/published.ts';
+import { formatDate } from '../../../lib/format.ts';
+import { createQrSvg } from '../../../lib/qr.ts';
+import { articleRoute, handoutRoute, toAbsoluteUrl, toPath } from '../../../lib/url.ts';
+
+export async function getStaticPaths() {
+  return (await getArticles()).map((article) => ({
+    params: { slug: article.data.slug },
+    props: { article },
+  }));
+}
+
+interface Props {
+  article: ArticleEntry;
+}
+
+const { article } = Astro.props;
+const { data } = article;
+const url = toAbsoluteUrl(articleRoute(data.slug));
+const blocks = extractHandoutBlocks(article.body ?? '');
+const dangerSection = writtenSections.find(({ id }) => id === DANGER_SECTION_ID)!;
+---
+
+<BaseLayout
+  title={`${data.title}：一頁重點`}
+  description={data.summary}
+  route={handoutRoute(data.slug)}
+  canonicalRoute={articleRoute(data.slug)}
+  noindex
+  plain
+>
+  <PrintActions>
+    <a class="button" href={toPath(articleRoute(data.slug))}>看完整文章</a>
+  </PrintActions>
+
+  <article class="handout" data-handout>
+    <header>
+      <p class="handout__site">{site.name}</p>
+      <h1>{data.title}</h1>
+      <p class="handout__summary">{data.summary}</p>
+      <dl class="handout__scope">
+        <div><dt>適用年齡</dt><dd>{data.ageGroup}</dd></div>
+        <div><dt>適用限制</dt><dd>{data.scopeNote}</dd></div>
+      </dl>
+    </header>
+
+    <section>
+      <h2>先看重點</h2>
+      <ul>{data.keyPoints.map((point) => <li>{point}</li>)}</ul>
+    </section>
+
+    <section data-handout-danger>
+      <h2>{dangerSection.heading}</h2>
+      {
+        blocks.map(({ level, label, condition, html }) =>
+          label ? (
+            <div class:list={['care-box', level && `care-box--${level}`]}>
+              <h3 class="care-box__label">
+                {label.split(/(?<=；)/).map((part) => <span>{part}</span>)}
+              </h3>
+              <div class="care-box__content">
+                {condition && <p class="care-box__condition">{condition}：</p>}
+                <Fragment set:html={html} />
+              </div>
+            </div>
+          ) : (
+            <div class="handout__text" set:html={html} />
+          ),
+        )
+      }
+    </section>
+
+    <footer class="handout__footer">
+      <div class="handout__qr" role="img" aria-label="這篇文章的 QR code">
+        <Fragment set:html={await createQrSvg(url)} />
+      </div>
+      <div>
+        <p class="handout__more">完整說明與參考資料，請掃描 QR code</p>
+        <p>{url}</p>
+        <p>版本 {data.version}，更新日期 {formatDate(data.updatedAt)}</p>
+        <p>{site.careNotice}{site.independenceNotice}</p>
+      </div>
+    </footer>
+  </article>
+</BaseLayout>
+
+<script>
+  import '../../../scripts/handout.ts';
+</script>

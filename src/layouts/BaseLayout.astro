@@ -17,6 +17,10 @@ interface Props {
   type?: 'website' | 'article';
   /** 不讓搜尋引擎收錄，例如 404 頁 */
   noindex?: boolean;
+  /** 同一份內容的主要頁面，例如一頁單張指向完整文章；不填就是自己 */
+  canonicalRoute?: string;
+  /** 只保留內容，不顯示頁首與頁尾，供列印用的頁面使用 */
+  plain?: boolean;
   structuredData?: object;
 }
 
@@ -26,13 +30,16 @@ const {
   route,
   type = 'website',
   noindex = false,
+  canonicalRoute,
+  plain = false,
   structuredData,
 } = Astro.props;
 
 const mode = resolveContentMode();
 const isReview = contentModes[mode].showUnapproved;
 const fullTitle = title ? `${title}｜${site.name}` : `${site.name}｜${site.tagline}`;
-const url = toAbsoluteUrl(route);
+const url = toAbsoluteUrl(canonicalRoute ?? route);
+const isProduction = mode === 'production';
 ---
 
 <!doctype html>
@@ -46,13 +53,8 @@ const url = toAbsoluteUrl(route);
     <meta name="theme-color" content="#fbf8f1" />
     <meta name="format-detection" content="telephone=no" />
     <meta name="referrer" content="same-origin" />
-    {
-      noindex || mode !== 'production' ? (
-        <meta name="robots" content="noindex" />
-      ) : (
-        <link rel="canonical" href={url} />
-      )
-    }
+    {(noindex || !isProduction) && <meta name="robots" content="noindex" />}
+    {isProduction && (!noindex || canonicalRoute) && <link rel="canonical" href={url} />}
     <link rel="icon" href={toPath('/favicon.svg')} type="image/svg+xml" />
     <link rel="apple-touch-icon" href={toPath('/apple-touch-icon.png')} />
     <link
@@ -85,13 +87,13 @@ const url = toAbsoluteUrl(route);
       )
     }
   </head>
-  <body>
-    <a class="skip-link" href="#main">跳到主要內容</a>
+  <body class={plain ? 'plain-page' : undefined}>
+    {!plain && <a class="skip-link" href="#main">跳到主要內容</a>}
     {isReview && <p class="review-banner">{REVIEW_WATERMARK}</p>}
-    <SiteHeader route={route} />
+    {!plain && <SiteHeader route={route} />}
     <main id="main" class="container" tabindex="-1">
       <slot />
     </main>
-    <SiteFooter />
+    {!plain && <SiteFooter />}
   </body>
 </html>

@@ -46,6 +46,27 @@ export function reference(overrides: Record<string, unknown> = {}) {
   };
 }
 
+/** 指引類文章（kind: guide）的合格內文 */
+export const validGuideBody = `## 自訂標題一？
+
+說明文字。 [@ref-one]
+
+## 自訂標題二
+
+說明文字。
+
+## 家長常見問題
+
+### 測試問題？
+
+**簡短結論。** 解釋。
+
+## 哪些情況需要立即就醫？
+
+> [!CAUTION]
+> 測試警訊 [@ref-one]
+`;
+
 export const validBody = `## 這是什麼疾病？
 
 說明文字。 [@ref-one]

@@ -102,6 +102,7 @@ describe('色彩對比（WCAG 2.2 AA）', () => {
     ['surface', 'teal'],
     ['amber-ink', 'amber-soft'],
     ['red-ink', 'red-soft'],
+    ['orange-ink', 'orange-soft'],
     ['surface', 'red-ink'],
   ])('文字 %s 在 %s 上至少 4.5:1', (text, background) => {
     expect(contrast(text, background)).toBeGreaterThanOrEqual(4.5);
@@ -111,6 +112,9 @@ describe('色彩對比（WCAG 2.2 AA）', () => {
     ['line-strong', 'surface'],
     ['teal', 'paper'],
     ['red-line', 'red-soft'],
+    ['red-line', 'surface'],
+    ['orange-line', 'surface'],
+    ['amber-strong', 'surface'],
   ])('邊框 %s 在 %s 上至少 3:1', (line, background) => {
     expect(contrast(line, background)).toBeGreaterThanOrEqual(3);
   });

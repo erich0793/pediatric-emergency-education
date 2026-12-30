@@ -15,6 +15,16 @@ export function articleRoute(slug: string): string {
   return `/articles/${slug}/`;
 }
 
+/** 症狀頁的位置。只有兩篇以上的文章時才會產生，見 lib/articles/symptoms.ts。 */
+export function symptomRoute(id: string): string {
+  return `/symptoms/${id}/`;
+}
+
+/** 一頁單張，給醫護人員列印 */
+export function handoutRoute(slug: string): string {
+  return `${articleRoute(slug)}handout/`;
+}
+
 export function qrRoute(slug: string): string {
   return `/qr/${slug}.png`;
 }

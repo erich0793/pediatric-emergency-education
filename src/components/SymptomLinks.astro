@@ -1,0 +1,29 @@
+---
+import { symptomNotice } from '../config/symptoms.ts';
+import type { ArticleEntry } from '../lib/articles/published.ts';
+import { groupBySymptom } from '../lib/articles/symptoms.ts';
+import { toPath } from '../lib/url.ts';
+
+interface Props {
+  /** 必須是 getArticles() 的結果，未核准文章的症狀才不會出現 */
+  articles: ArticleEntry[];
+}
+
+const groups = groupBySymptom(Astro.props.articles);
+---
+
+{
+  groups.length > 0 && (
+    <section class="symptoms" aria-labelledby="symptoms">
+      <h2 id="symptoms">您現在擔心什麼？</h2>
+      <p class="symptoms__notice">{symptomNotice}</p>
+      <ul class="symptoms__list">
+        {groups.map(({ symptom, route }) => (
+          <li>
+            <a class="symptom" href={toPath(route)}>{symptom.label}</a>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}

@@ -62,6 +62,39 @@ test('文章資訊與目錄完整，引用可以連到參考資料', async ({ pa
   await expect(page.locator('#ref-1')).toBeInViewport();
 });
 
+test('指引類文章的目錄使用自訂標題，每一項都能連到該段落', async ({ page }) => {
+  await page.goto('articles/sample-guide/');
+  const links = page.locator('.toc a');
+  await expect(links).toHaveText([
+    '範例段落一要準備什麼',
+    '範例段落二的標題刻意寫得比較長，用來確認目錄可以換行',
+    '常見問題',
+    '範例段落四',
+    '何時就醫',
+    '參考資料',
+    '文章資訊',
+  ]);
+  await expect(links.nth(3)).toHaveAttribute('href', '#section-4');
+  await links.nth(3).click();
+  await expect(page.getByRole('heading', { name: '範例段落四' })).toBeInViewport();
+
+  await page.getByRole('link', { name: '哪些情況需要立即就醫？' }).click();
+  await expect(page.locator('.callout--danger')).toBeInViewport();
+});
+
+test('只有疾病文章會標示成疾病，首頁說明的六個問題也只指疾病文章', async ({ page }) => {
+  const subject = async (slug: string) => {
+    await page.goto(`articles/${slug}/`);
+    const json = await page.locator('script[type="application/ld+json"]').textContent();
+    return JSON.parse(json!)['@graph'][0].about;
+  };
+  expect(await subject('sample-approved')).toMatchObject({ '@type': 'MedicalCondition', name: '測試發燒' });
+  expect(await subject('sample-guide')).toMatchObject({ '@type': 'Thing', name: '範例指引' });
+
+  await page.goto('./');
+  await expect(page.getByRole('heading', { name: '每篇疾病筆記都會回答' })).toBeVisible();
+});
+
 test('引用編號緊接在句尾，不會單獨換到下一行', async ({ page }) => {
   await page.goto(article);
   // 逐步改變內文寬度，讓每個句子在不同位置換行

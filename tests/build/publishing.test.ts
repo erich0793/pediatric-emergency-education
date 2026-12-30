@@ -56,6 +56,25 @@ describe.concurrent('發布閘門', () => {
     expect(content).not.toContain('UNAPPROVED-SENTINEL');
     expect(content).not.toMatch(/\/(?:pending|unpublished|archived|draft)\//);
 
+    // 首頁只有已核准文章的症狀。未核准的文章不計入篇數，所以每個症狀都只有一篇，不會產生症狀頁
+    const home = await readFile(path.join(dist, 'index.html'), 'utf8');
+    const symptoms = [...home.matchAll(/<a class="symptom" href="([^"]+)"[^>]*>([^<]+)</g)];
+    expect(symptoms.map(([, href, label]) => [label?.trim(), href])).toEqual([
+      ['發燒', '/pediatric-emergency-education/articles/approved/'],
+      ['起疹子', '/pediatric-emergency-education/articles/approved/'],
+    ]);
+    expect(existsSync(path.join(dist, 'symptoms'))).toBe(false);
+
+    // 一頁單張：只有已公開的文章才有，標準網址是完整文章，而且不會被搜尋引擎收錄
+    const files = await readdir(dist, { recursive: true });
+    expect(files.filter((file) => file.includes('handout') && file.endsWith('.html'))).toEqual([
+      path.join('articles', 'approved', 'handout', 'index.html'),
+    ]);
+    const handout = await readFile(path.join(dist, 'articles/approved/handout/index.html'), 'utf8');
+    expect(handout).toMatch(/rel="canonical" href="https:[^"]+\/articles\/approved\/"/);
+    expect(handout).toContain('<meta name="robots" content="noindex">');
+    expect(await readFile(path.join(dist, 'sitemap.xml'), 'utf8')).not.toMatch(/handout|qr-sheet/);
+
     // 建置雖然會排除，但待審稿的原始檔仍不應該放在公開資料夾，檢查指令必須抓出來
     const check = await script('check-content');
     expect(check.code).toBe(1);
@@ -96,6 +115,8 @@ describe.concurrent('發布閘門', () => {
     const before = await build();
     expect(before.output).toContain('本次輸出 0 篇');
     expect(existsSync(path.join(directory, 'dist/articles/flow'))).toBe(false);
+    expect(await read('dist/index.html')).not.toContain('您現在擔心什麼？');
+    expect(await read('dist/qr-sheet/index.html')).toContain('第一批疾病文章正在由醫師審閱中');
 
     for (const answer of ['', '同意\n', `${approvalStatement('隱藏待審稿', '9.9.9')}\n`]) {
       expect((await script('article', ['approve', 'flow'], answer)).code).toBe(1);
@@ -115,6 +136,7 @@ describe.concurrent('發布閘門', () => {
     const after = await build();
     expect(after.output).toContain('本次輸出 1 篇');
     expect(existsSync(path.join(directory, 'dist/articles/flow/index.html'))).toBe(true);
+    expect(await read('dist/index.html')).toContain('您現在擔心什麼？');
 
     expect((await script('article', ['revise', 'flow'])).code).toBe(0);
     expect(await read(draft)).toMatch(/version: 1\.1\.0\nreviewStatus: pending_review\nreviewedAt: null/);

@@ -1,6 +1,6 @@
 ---
 import { site } from '../config/site.ts';
-import { articleRoute, qrRoute, toAbsoluteUrl, toPath } from '../lib/url.ts';
+import { articleRoute, handoutRoute, qrRoute, toAbsoluteUrl, toPath } from '../lib/url.ts';
 import Icon from './Icon.astro';
 
 interface Props {
@@ -18,6 +18,7 @@ const qr = toPath(qrRoute(slug));
     <Icon name="share" />分享這篇衛教
   </button>
   <button class="button" type="button" data-share-open><Icon name="qr" />QR code</button>
+  <a class="button" href={toPath(handoutRoute(slug))}><Icon name="print" />列印一頁重點</a>
 </div>
 <noscript>
   <p><a href={qr}>開啟這篇文章的 QR code 圖片</a></p>

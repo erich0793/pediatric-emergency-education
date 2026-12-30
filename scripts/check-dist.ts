@@ -4,16 +4,18 @@
  * 用法：npm run check:dist（先執行 npm run build）
  *
  * 1. 已核准的文章都在，未核准的文章完全不在（頁面、搜尋、Sitemap、RSS、QR code）。
- * 2. 站內連結、錨點與 base path 都正確。
- * 3. 每張 QR code 都能掃描，而且直接指向該篇文章。
- * 4. 沒有載入任何第三方資源。
+ * 2. 首頁的症狀入口與症狀頁，只連到已核准的文章。
+ * 3. 站內連結、錨點與 base path 都正確。
+ * 4. 每張 QR code 都能掃描，而且直接指向該篇文章。
+ * 5. 一頁單張沒有遺漏任何一項就醫警訊。
+ * 6. 沒有載入任何第三方資源。
  */
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import jsQR from 'jsqr';
 import { PNG } from 'pngjs';
 import { visit } from 'unist-util-visit';
-import { articleSections } from '../src/config/article-sections.ts';
+import { DANGER_SECTION_ID } from '../src/config/article-sections.ts';
 import {
   contentModes,
   resolveContentMode,
@@ -22,8 +24,10 @@ import {
 } from '../src/config/content-mode.ts';
 import { resolveDeployment } from '../src/config/deployment.ts';
 import { site } from '../src/config/site.ts';
+import { extractPassages, listSections } from '../src/lib/articles/body-rules.ts';
 import { scanArticles, type ScannedArticle } from '../src/lib/articles/scan.ts';
 import { isPublishable } from '../src/lib/articles/schema.ts';
+import { groupBySymptom } from '../src/lib/articles/symptoms.ts';
 import { splitCitations } from '../src/lib/markdown/citations.ts';
 import { parseMarkdown } from '../src/lib/markdown/parse.ts';
 import type { SearchDocument } from '../src/lib/search.ts';
@@ -31,6 +35,9 @@ import { root } from './lib/git.ts';
 import { report } from './lib/report.ts';
 
 const staticPages = ['', 'articles/', 'about/', 'disclaimer/', 'privacy/'];
+/** 供醫護人員列印的頁面，不讓搜尋引擎收錄，也不放進 Sitemap */
+const printPages = ['qr-sheet/'];
+const handoutPage = /^(articles\/[^/]+\/)handout\/index\.html$/;
 const requiredFiles = [
   '404.html',
   'apple-touch-icon.png',
@@ -75,6 +82,7 @@ export async function findDistProblems(
       .filter(([file]) => file.endsWith('.html'))
       .flatMap(([file, html]) => checkPage(output, file, html, home, mode)),
     ...checkLists(output, published, home, base),
+    ...checkPrintPages(output, published),
     ...(await checkQrCodes(output, published, home)),
   ];
 }
@@ -93,13 +101,22 @@ async function readOutput(directory: string): Promise<Output> {
   return { files: new Set(files), text, directory };
 }
 
+/** 有兩篇以上文章的症狀才有自己的頁面 */
+function symptomPages(published: ScannedArticle[]): string[] {
+  return groupBySymptom(published)
+    .filter(({ hasPage }) => hasPage)
+    .map(({ route }) => route.slice(1));
+}
+
 /** 該有的檔案都有，文章與 QR code 的數量剛好相符 */
 function checkFiles({ files }: Output, published: ScannedArticle[]): string[] {
   const expected = new Set([
     ...requiredFiles,
-    ...staticPages.map((page) => `${page}index.html`),
+    ...[...staticPages, ...printPages].map((page) => `${page}index.html`),
+    ...symptomPages(published).map((page) => `${page}index.html`),
     ...published.flatMap(({ data }) => [
       `qr/${data.slug}.png`,
+      `articles/${data.slug}/handout/index.html`,
       ...[data.slug, ...data.aliases].map((slug) => `articles/${slug}/index.html`),
     ]),
   ]);
@@ -122,15 +139,18 @@ function checkLeaks(
   const allowed = new Set(published.flatMap(sentences));
   const allowedSlugs = new Set(published.flatMap(({ data }) => [data.slug, ...data.aliases]));
   const problems: string[] = [];
+  const pages = symptomPages(published);
 
   for (const [file, content] of text) {
+    // 症狀代號可能和未公開文章的 slug 相同，例如 /symptoms/fever/，比對網址前要先排除
+    const addresses = pages.reduce((rest, page) => rest.replaceAll(`/${page}`, ''), content);
     for (const mark of [REVIEW_WATERMARK, '【待審稿】', '【待填寫']) {
       if (content.includes(mark)) problems.push(`${file} 含有審稿專用文字「${mark}」`);
     }
     for (const article of hidden) {
       const { slug } = article.data;
       const leaked =
-        (!allowedSlugs.has(slug) && content.includes(`/${slug}/`)) ||
+        (!allowedSlugs.has(slug) && addresses.includes(`/${slug}/`)) ||
         sentences(article).some((sentence) => !allowed.has(sentence) && content.includes(sentence));
       if (leaked) problems.push(`${file} 含有未核准文章的內容：${article.file}`);
     }
@@ -173,9 +193,13 @@ function checkPage(
       if (!html.includes(`<meta property="${name}" content="`)) fail(`缺少 ${name}`);
     }
     if (!html.includes('http-equiv="content-security-policy"')) fail('缺少內容安全政策（CSP）');
-    const canonical = `<link rel="canonical" href="${home}${route}">`;
-    const shouldIndex = mode === 'production' && file !== '404.html';
-    if (shouldIndex && !html.includes(canonical)) fail('canonical 網址不正確');
+    // 一頁單張的標準網址是完整文章，不是自己
+    const original = handoutPage.exec(file)?.[1];
+    const canonical = `<link rel="canonical" href="${home}${original ?? route}">`;
+    const isPrintPage = original !== undefined || printPages.includes(route);
+    const shouldIndex = mode === 'production' && file !== '404.html' && !isPrintPage;
+    const hasCanonical = shouldIndex || (mode === 'production' && original !== undefined);
+    if (hasCanonical && !html.includes(canonical)) fail('canonical 網址不正確');
     if (!shouldIndex && !html.includes('<meta name="robots" content="noindex">')) {
       fail('這一頁不應該被搜尋引擎收錄');
     }
@@ -225,7 +249,7 @@ function checkLink(
   return null;
 }
 
-/** Sitemap、RSS、搜尋索引與文章頁都只包含已核准的文章，一篇不多、一篇不少 */
+/** Sitemap、RSS、搜尋索引、症狀入口與文章頁都只包含已核准的文章，一篇不多、一篇不少 */
 function checkLists(
   output: Output,
   published: ScannedArticle[],
@@ -248,11 +272,35 @@ function checkLists(
       ([, value]) => value!,
     );
 
-  compare('sitemap.xml', tags('sitemap.xml', 'loc'), [...staticPages, ...routes].map((r) => home + r));
+  compare(
+    'sitemap.xml',
+    tags('sitemap.xml', 'loc'),
+    [...staticPages, ...symptomPages(published), ...routes].map((route) => home + route),
+  );
   compare('rss.xml', tags('rss.xml', 'link'), ['', ...routes].map((route) => home + route));
 
   const index: SearchDocument[] = JSON.parse(text.get('search-index.json') ?? '[]');
   compare('search-index.json', index.map(({ url }) => url), routes.map((r) => `${prefix}/${r}`));
+
+  // 同時比對文字與連結：未公開文章的症狀不可以出現，也不可以連到別篇文章
+  const links = (file: string, pattern: RegExp) =>
+    [...(text.get(file) ?? '').matchAll(pattern)].map(([, href, label = '']) => `${label.trim()} ${href}`.trim());
+  const groups = groupBySymptom(published);
+  compare(
+    'index.html 的症狀入口',
+    links('index.html', /<a class="symptom" href="([^"]*)"[^>]*>([^<]*)</g),
+    groups.map(({ symptom, route }) => `${symptom.label} ${prefix}${route}`),
+  );
+  for (const { route, articles, hasPage } of groups) {
+    if (!hasPage) continue;
+    const file = `${route.slice(1)}index.html`;
+    compare(
+      file,
+      links(file, /<h3 class="card__title">\s*<a href="([^"]*)"/g),
+      articles.map(({ data }) => `${prefix}/articles/${data.slug}/`),
+    );
+  }
+
   const resultLinks = index.flatMap(({ questions, passages }) =>
     [...questions, ...passages].map(({ url }) => url),
   );
@@ -261,14 +309,34 @@ function checkLists(
     if (problem) problems.push(`search-index.json：${problem}`);
   }
 
-  for (const { data } of published) {
+  for (const { data, body } of published) {
     const html = text.get(`articles/${data.slug}/index.html`) ?? '';
-    const missing = articleSections.filter(({ id }) => !html.includes(` id="${id}"`));
+    const missing = listSections(body).filter(({ id }) => !html.includes(` id="${id}"`));
     if (missing.length > 0) {
       problems.push(`${data.slug} 缺少段落：${missing.map(({ heading }) => heading).join('、')}`);
     }
   }
   return problems;
+}
+
+/** 一頁單張必須包含文章的每一項就醫警訊；QR code 總覽必須列出每一篇文章 */
+function checkPrintPages({ text }: Output, published: ScannedArticle[]): string[] {
+  const sheet = text.get('qr-sheet/index.html') ?? '';
+  return published.flatMap(({ data, body }) => {
+    const { slug, title } = data;
+    const handout = visibleText(text.get(`articles/${slug}/handout/index.html`) ?? '');
+    const missing = extractPassages(body)
+      .filter(({ id, text }) => id === DANGER_SECTION_ID && !handout.includes(visibleText(escapeHtml(text))))
+      .map(({ text }) => `${slug} 的一頁單張缺少就醫警訊：${text}`);
+    return sheet.includes(`「${escapeHtml(title)}」文章的 QR code`)
+      ? missing
+      : [...missing, `QR code 總覽缺少文章：${slug}`];
+  });
+}
+
+/** 去除標籤與空白，只比較文字 */
+function visibleText(html: string): string {
+  return html.replace(/<[^>]+>|\s+/g, '');
 }
 
 async function checkQrCodes(

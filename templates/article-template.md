@@ -4,10 +4,12 @@ title: 【待填寫：中文病名】
 englishTitle: 【待填寫：英文病名】
 slug: 【待填寫：網址代號】 # 會印在 QR code 上，公開後不可更改
 aliases: [] # 改過網址時，把舊的 slug 留在這裡
+# kind: guide # 主題不是疾病（例如就醫前的準備）才加上這一行，大標題的規則見 CONTENT_GUIDE.md
 summary: 【待填寫：一句話摘要，90 字以內】
 category: 【待填寫：分類代號】
 tags: [【待填寫：主要症狀】]
 searchTerms: [] # 家長可能會搜尋的說法、同義詞與英文縮寫
+symptoms: [] # 首頁「您現在擔心什麼？」的代號，最多 4 個，見 src/config/symptoms.ts
 ageGroup: 【待填寫：適用年齡】
 scopeNote: 【待填寫：不適用的孩子，例如新生兒、免疫力低下、重大慢性病，以及需要多快就醫】
 keyPoints: # 3 到 5 項，家長只看這裡也能掌握重點

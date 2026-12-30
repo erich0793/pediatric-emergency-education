@@ -39,8 +39,9 @@ export function articleStructuredData({ data }: ArticleEntry) {
         inLanguage: site.language,
         isPartOf: website,
         author,
+        // 指引類文章的主題不是疾病，不可以標示成 MedicalCondition
         about: {
-          '@type': 'MedicalCondition',
+          '@type': data.kind === 'guide' ? 'Thing' : 'MedicalCondition',
           name: data.title,
           alternateName: data.englishTitle,
         },

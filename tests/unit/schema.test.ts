@@ -95,6 +95,42 @@ describe('參考資料', () => {
   });
 });
 
+describe('文章類型', () => {
+  test('沒有填寫時是疾病文章，也可以填 guide', () => {
+    expect(articleSchema.parse(articleData()).kind).toBe('disease');
+    expect(problems(articleData({ kind: 'guide' }))).toEqual([]);
+  });
+
+  test('不接受其他類型', () => {
+    expect(problems(articleData({ kind: '指引' }))).toEqual(['kind 只能是 disease、guide']);
+  });
+
+  test('指引類文章的審核與發布規則相同', () => {
+    expect(problems(articleData({ kind: 'guide', published: true }))).toContain(
+      '狀態是 pending_review，published 必須是 false',
+    );
+    expect(problems(approvedData({ kind: 'guide', updatedAt: '2026-01-03' }))).toEqual([
+      '文章在審閱之後又修改過，必須重新審閱才能維持 approved',
+    ]);
+  });
+});
+
+describe('症狀代號', () => {
+  test('可以省略，也可以填 1 到 4 個', () => {
+    expect(articleSchema.parse(articleData()).symptoms).toEqual([]);
+    expect(problems(articleData({ symptoms: ['fever', 'cough', 'vomit', 'tummy'] }))).toEqual([]);
+  });
+
+  test.each([
+    ['不存在的代號', ['unknown'], 'symptoms 只能是'],
+    ['直接填中文', ['發燒'], 'symptoms 只能是'],
+    ['超過 4 個', ['fever', 'cough', 'vomit', 'tummy', 'rash'], 'symptoms 最多 4 個'],
+    ['重複', ['fever', 'fever'], 'symptoms 不可重複'],
+  ])('%s 會被擋下', (_, symptoms, message) => {
+    expect(problems(articleData({ symptoms })).join()).toContain(message);
+  });
+});
+
 describe('基本欄位', () => {
   test.each([
     ['slug 含大寫', { slug: 'Croup' }],

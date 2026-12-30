@@ -1,0 +1,46 @@
+---
+import ArticleCard from '../../components/ArticleCard.astro';
+import EmergencyNotice from '../../components/EmergencyNotice.astro';
+import { symptomNotice } from '../../config/symptoms.ts';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { getArticles, type ArticleEntry } from '../../lib/articles/published.ts';
+import { groupBySymptom, type SymptomGroup } from '../../lib/articles/symptoms.ts';
+import { toPath } from '../../lib/url.ts';
+
+/** 只有一篇文章的症狀，首頁會直接連到文章，不需要這一頁 */
+export async function getStaticPaths() {
+  return groupBySymptom(await getArticles())
+    .filter(({ hasPage }) => hasPage)
+    .map((group) => ({ params: { id: group.symptom.id }, props: { group } }));
+}
+
+interface Props {
+  group: SymptomGroup<ArticleEntry>;
+}
+
+const { symptom, articles, route } = Astro.props.group;
+---
+
+<BaseLayout
+  title={symptom.label}
+  description={`和「${symptom.label}」有關的兒童疾病衛教文章。${symptomNotice}`}
+  route={route}
+>
+  <header class="page-header">
+    <h1>{symptom.label}</h1>
+    <p>{symptomNotice}</p>
+  </header>
+
+  <EmergencyNotice />
+
+  <section aria-labelledby="related">
+    <h2 id="related">相關文章</h2>
+    <div class="card-grid symptom-articles">
+      {articles.map((article) => <ArticleCard article={article} showCategory />)}
+    </div>
+  </section>
+
+  <p class="symptom-more">
+    找不到想看的內容嗎？可以到<a href={toPath('/articles/')}>疾病列表</a>搜尋或依分類瀏覽。
+  </p>
+</BaseLayout>

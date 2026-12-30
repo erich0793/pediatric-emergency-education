@@ -18,6 +18,12 @@ const insert = (file: string, html: string) => edit(file, '</main>', `${html}</m
 
 const article = 'articles/sample-approved/index.html';
 const removed = 'articles/sample-second/index.html';
+const guide = 'articles/sample-guide/index.html';
+const symptomPage = 'symptoms/fever/index.html';
+const symptomLink = (label: string, route: string) =>
+  `<a class="symptom" href="/pediatric-emergency-education/${route}">${label}</a>`;
+const handout = 'articles/sample-approved/handout/index.html';
+const removedHandout = 'articles/sample-second/handout/index.html';
 
 const cases: [name: string, change: Change, expected: string][] = [
   ['未核准文章的句子', insert('index.html', '<p>第一個測試重點UNAPPROVED-SENTINEL</p>'), 'index.html 含有未核准文章的內容'],
@@ -36,8 +42,16 @@ const cases: [name: string, change: Change, expected: string][] = [
   ['Sitemap 多出網址', edit('sitemap.xml', '</urlset>', '<loc>https://x.test/</loc></urlset>'), 'sitemap.xml：多出 https://x.test/'],
   ['搜尋索引遺漏文章', edit('search-index.json', 'articles/sample-second/"', 'articles/other/"'), 'search-index.json：缺少'],
   ['搜尋結果連到不存在的段落', edit('search-index.json', '#when-to-seek-care', '#nowhere-2'), 'search-index.json：找不到錨點'],
+  ['首頁出現未核准文章的症狀', insert('index.html', symptomLink('抽搐或昏倒', 'articles/')), '多出 抽搐或昏倒 /pediatric-emergency-education/articles/'],
+  ['首頁的症狀名稱和連結不符', edit('index.html', '>起疹子<', '>燙傷<'), 'index.html 的症狀入口：缺少 起疹子'],
+  ['症狀頁多出文章', insert(symptomPage, '<h3 class="card__title"><a href="/pediatric-emergency-education/articles/">x</a></h3>'), `${symptomPage}：多出`],
+  ['指引類文章缺少自訂的段落', edit(guide, 'id="section-1"', 'id="removed"'), 'sample-guide 缺少段落：範例段落一要準備什麼？'],
   ['文章缺少段落', edit(article, 'id="when-to-seek-care"', 'id="removed"'), '缺少段落：哪些情況需要立即就醫？'],
   ['測試版可以被搜尋引擎收錄', edit('disclaimer/index.html', '<meta name="robots" content="noindex">', ''), '不應該被搜尋引擎收錄'],
+  ['一頁單張缺少就醫警訊', edit(handout, '測試項目一', ''), 'sample-approved 的一頁單張缺少就醫警訊：測試項目一'],
+  ['一頁單張可以被搜尋引擎收錄', edit(handout, '<meta name="robots" content="noindex">', ''), `${handout}：這一頁不應該被搜尋引擎收錄`],
+  ['遺漏一頁單張', (directory) => rm(path.join(directory, removedHandout)), `缺少檔案：${removedHandout}`],
+  ['QR code 總覽缺少文章', edit('qr-sheet/index.html', '「測試腸胃炎」', '「其他」'), 'QR code 總覽缺少文章：sample-second'],
   [
     'QR code 指向另一篇文章',
     (directory) => cp(path.join(directory, 'qr/sample-second.png'), path.join(directory, 'qr/sample-approved.png')),

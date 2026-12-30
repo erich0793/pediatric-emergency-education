@@ -1,0 +1,318 @@
+/* 列印用的頁面：一頁單張與 QR code 總覽。只有這兩種頁面會載入這個檔案。 */
+@page {
+  size: A4;
+  /* 更改邊界時，也要更改 src/scripts/handout.ts 的 PAGE_HEIGHT 與下方的量測寬度 */
+  margin: 12mm;
+}
+
+.print-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  padding-block: var(--space-5) var(--space-4);
+}
+
+@media print {
+  /* 內容跨頁時，部分瀏覽器會裁掉彈性排版的內容，列印時改回一般排版 */
+  .plain-page {
+    display: block;
+    min-height: 0;
+  }
+
+  .plain-page main {
+    max-width: none;
+    padding: 0;
+  }
+
+  .plain-page .review-banner {
+    position: static;
+  }
+
+  .print-actions {
+    display: none;
+  }
+}
+
+/* ── 一頁單張 ───────────────────────────────── */
+/*
+ * 基本樣式就是列印的版面。尺寸都以 em 為單位，改變 --handout-size 就能整張一起縮放。
+ * src/scripts/handout.ts 會用相同的版面量測高度；螢幕閱讀的樣式寫在後面，量測時不套用。
+ */
+.handout {
+  /* 較小的文字也不會小於 10pt */
+  --handout-small: max(10pt, 0.85em);
+  font-size: var(--handout-size, 12pt);
+  line-height: 1.45;
+}
+
+.handout > * + *,
+.handout .care-box,
+.handout__text {
+  margin-top: 0.6em;
+}
+
+.handout__site {
+  color: var(--teal-strong);
+  font-size: var(--handout-small);
+  font-weight: 700;
+}
+
+.handout h1 {
+  font-size: 1.7em;
+  line-height: 1.3;
+}
+
+.handout h2 {
+  color: var(--heading);
+  font-size: 1.15em;
+  break-after: avoid;
+}
+
+.handout h3 {
+  font-size: 1em;
+}
+
+.handout__summary {
+  margin-top: 0.2em;
+  font-weight: 700;
+}
+
+.handout__scope {
+  margin-top: 0.4em;
+}
+
+.handout__scope div {
+  display: grid;
+  grid-template-columns: 5em minmax(0, 1fr);
+}
+
+.handout__scope dt {
+  color: var(--ink-soft);
+}
+
+.handout ul,
+.handout ol {
+  padding-left: 1.25em;
+  list-style: disc;
+}
+
+.handout ol {
+  list-style: decimal;
+}
+
+.handout li,
+.handout__footer {
+  break-inside: avoid;
+}
+
+.handout th,
+.handout td {
+  padding: 0.2em 0.5em;
+  border: 1px solid var(--line-strong);
+  text-align: left;
+  vertical-align: top;
+}
+
+.handout table {
+  border-collapse: collapse;
+}
+
+/*
+ * 警訊框。左側是大標籤，顏色之外還用框線的粗細與虛實區分，黑白列印也看得懂。
+ * 文字一律是深色，不使用反白：瀏覽器沒有列印背景時，反白的文字會消失。
+ */
+.care-box {
+  --level-ink: var(--heading);
+  --level-soft: var(--surface);
+  --level-line: var(--line-strong);
+  --level-border: 0.4mm solid var(--level-line);
+  display: grid;
+  grid-template-columns: 9.5em minmax(0, 1fr);
+  border: var(--level-border);
+  border-radius: var(--radius-small);
+  break-inside: avoid;
+}
+
+.care-box--call-119 {
+  --level-ink: var(--red-ink);
+  --level-soft: var(--red-soft);
+  --level-line: var(--red-line);
+  --level-border: 1.2mm solid var(--level-line);
+}
+
+.care-box--emergency {
+  --level-ink: var(--orange-ink);
+  --level-soft: var(--orange-soft);
+  --level-line: var(--orange-line);
+  --level-border: 0.6mm solid var(--level-line);
+}
+
+.care-box--same-day {
+  --level-ink: var(--amber-ink);
+  --level-soft: var(--amber-soft);
+  --level-line: var(--amber-strong);
+  --level-border: 0.6mm dashed var(--level-line);
+}
+
+.care-box__label {
+  display: grid;
+  align-content: center;
+  padding: 0.4em;
+  border-right: 0.4mm solid var(--level-line);
+  border-radius: calc(var(--radius-small) / 2) 0 0 calc(var(--radius-small) / 2);
+  background: var(--level-soft);
+  color: var(--level-ink);
+  text-align: center;
+}
+
+.handout .care-box__label {
+  font-size: 1.15em;
+}
+
+.care-box__label span + span {
+  font-size: 0.87em;
+}
+
+.care-box__content {
+  padding: 0.4em 0.8em;
+}
+
+.care-box__condition {
+  font-weight: 700;
+}
+
+.handout__footer {
+  display: flex;
+  align-items: center;
+  gap: 1em;
+  padding-top: 0.6em;
+  border-top: 1px solid var(--line-strong);
+  font-size: var(--handout-small);
+}
+
+.handout__footer > :last-child {
+  min-width: 0;
+}
+
+/* 含四周的空白共 30mm */
+.handout__qr {
+  flex: none;
+  width: 30mm;
+}
+
+.handout__more {
+  color: var(--heading);
+  font-weight: 700;
+}
+
+@media screen {
+  /* 量測用的複本：寬度等於 A4 扣除左右邊界 */
+  .handout[data-measure] {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 186mm;
+    visibility: hidden;
+  }
+
+  .handout:not([data-measure]) {
+    --handout-small: var(--text-sm);
+    max-width: 48rem;
+    margin-bottom: var(--space-6);
+    padding: var(--space-4);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--surface);
+    font-size: var(--text-base);
+    line-height: 1.6;
+  }
+}
+
+/* 手機：標籤移到清單上方，每一行才不會太短 */
+@media screen and (max-width: 36rem) {
+  .handout:not([data-measure]) .care-box {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .handout:not([data-measure]) .care-box__label {
+    border-right: 0;
+    border-bottom: 0.4mm solid var(--level-line);
+    border-radius: calc(var(--radius-small) / 2) calc(var(--radius-small) / 2) 0 0;
+    text-align: left;
+    padding-inline: 0.7em;
+  }
+
+  .handout:not([data-measure]) .handout__footer {
+    flex-wrap: wrap;
+  }
+}
+
+/* ── QR code 總覽 ───────────────────────────── */
+.qr-page {
+  margin-bottom: var(--space-6);
+}
+
+.qr-page__title {
+  margin-bottom: var(--space-3);
+  font-size: var(--text-base);
+}
+
+.qr-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 11rem), 1fr));
+  gap: var(--space-3);
+}
+
+.qr-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: var(--space-2);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-small);
+  background: var(--surface);
+  line-height: 1.35;
+  text-align: center;
+}
+
+.qr-item__category {
+  color: var(--ink-soft);
+  font-size: var(--text-sm);
+}
+
+.qr-item__title {
+  color: var(--heading);
+  font-weight: 700;
+}
+
+/* 含四周的空白共 34mm，黑白圖案的部分至少 25mm */
+.qr-item__code {
+  width: 34mm;
+  margin-top: auto;
+}
+
+@media print {
+  .qr-sheet__header {
+    display: none;
+  }
+
+  .qr-page {
+    margin-bottom: 0;
+    break-after: page;
+  }
+
+  .qr-page:last-child {
+    break-after: auto;
+  }
+
+  /* 可以列印的範圍是 186 × 273mm：3 欄 4 列，加上間距與頁首仍有餘裕 */
+  .qr-grid {
+    grid-template-columns: repeat(3, 1fr);
+    grid-auto-rows: 61mm;
+    gap: 3mm;
+  }
+
+  .qr-item {
+    break-inside: avoid;
+  }
+}
