@@ -99,6 +99,7 @@ describe('色彩對比（WCAG 2.2 AA）', () => {
     ['teal', 'amber-soft'],
     ['teal', 'red-soft'],
     ['teal-strong', 'surface'],
+    ['teal-strong', 'paper'],
     ['surface', 'teal'],
     ['amber-ink', 'amber-soft'],
     ['red-ink', 'red-soft'],

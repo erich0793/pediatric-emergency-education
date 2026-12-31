@@ -117,6 +117,57 @@
   border-left: 0.25rem solid var(--line);
 }
 
+/* ── 病程時間軸 ─────────────────────────────── */
+/*
+ * 仍然是一般的清單，只改變外觀，見 src/lib/markdown/timeline.ts。
+ * 圓點與直線都用框線畫：不列印背景，或使用強制色彩（高對比）時，框線仍然會顯示。
+ * 尺寸以 em 為單位，文字放大時會一起放大。
+ */
+.prose .timeline {
+  padding-left: 0;
+  list-style: none;
+}
+
+.prose .timeline > li {
+  position: relative;
+  margin-top: 0;
+  padding: 0 0 var(--space-4) 1.75em;
+}
+
+.prose .timeline > li:last-child {
+  padding-bottom: 0;
+}
+
+/* 行高是 1.75em，圓點對齊第一行文字的中央 */
+.timeline > li::before {
+  content: '';
+  position: absolute;
+  top: 0.425em;
+  left: 0;
+  width: 0.9em;
+  height: 0.9em;
+  border: 0.2em solid var(--teal);
+  border-radius: 50%;
+}
+
+.timeline > li:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  top: 1.5em;
+  bottom: -0.25em;
+  left: calc(0.45em - 1px);
+  border-left: 2px solid var(--teal-line);
+}
+
+.timeline__time {
+  display: block;
+}
+
+.prose .timeline__time strong {
+  color: var(--teal-strong);
+  text-decoration-line: none;
+}
+
 /* ── 常見問題 ───────────────────────────────── */
 .faq-item {
   padding: var(--space-4) var(--space-4) var(--space-5);
@@ -515,6 +566,7 @@
   .callout,
   .key-points,
   .faq-item,
+  .timeline > li,
   .references li {
     break-inside: avoid;
   }

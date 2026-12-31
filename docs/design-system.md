@@ -50,6 +50,7 @@
 | 分類 | `.category`、`.category-grid` | 首頁的疾病分類 |
 | 按鈕 | `.button`、`.button--primary` | 每個畫面只使用一個主要按鈕 |
 | 提醒區塊 | `.callout`，加上 `--danger`、`--reminder` 或 `--note` | 沒有加上時是藍綠色的重點 |
+| 病程時間軸 | `.timeline` | 「疾病通常如何發展？」的清單，每一項都以粗體的時間開頭時自動套用。仍然是一般的清單，圓點與直線用框線畫，列印與高對比模式也看得到 |
 | 緊急提醒 | `.emergency-notice` | 首頁、疾病列表、症狀頁與使用聲明共用，文字在 `src/config/site.ts` |
 | 搜尋 | `.search` | 首頁與疾病列表共用。結果會附上符合的原因，並連到該段落 |
 | 分享視窗 | `.share-dialog` | 使用瀏覽器內建的 `<dialog>` |

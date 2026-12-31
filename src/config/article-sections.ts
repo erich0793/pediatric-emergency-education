@@ -24,6 +24,8 @@ export const generatedSections = [
 
 export type SectionId = (typeof writtenSections | typeof generatedSections)[number]['id'];
 
+/** 這一段的清單以時間開頭時，會顯示成時間軸 */
+export const COURSE_SECTION_ID = 'natural-course' satisfies SectionId;
 export const FAQ_SECTION_ID = 'faq' satisfies SectionId;
 export const DANGER_SECTION_ID = 'when-to-seek-care' satisfies SectionId;
 

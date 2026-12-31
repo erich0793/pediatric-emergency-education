@@ -163,7 +163,8 @@ function sentences({ data, body }: ScannedArticle): string[] {
   const found = [data.summary, data.scopeNote, ...data.keyPoints];
   visit(parseMarkdown(body), 'text', (node) => {
     for (const part of splitCitations(node.value)) {
-      if (part.type === 'text') found.push(part.value.trim());
+      // 時間軸會把開頭的冒號和後面的文字分開，先去除才比對得到
+      if (part.type === 'text') found.push(part.value.replace(/^\s*[：:，,]/, '').trim());
     }
   });
   return found.filter((sentence) => sentence.length >= 12).map(escapeHtml);

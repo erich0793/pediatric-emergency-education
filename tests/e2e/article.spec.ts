@@ -119,6 +119,50 @@ test('引用編號緊接在句尾，不會單獨換到下一行', async ({ page 
   expect(separated).toEqual([]);
 });
 
+test('以時間開頭的病程清單顯示成時間軸，文字與清單結構不變', async ({ page }) => {
+  await page.goto(article);
+  const section = page.locator('section', { has: page.locator('#natural-course') });
+  const lists = section.getByRole('list');
+  await expect(lists).toHaveCount(2);
+
+  const timeline = lists.first();
+  await expect(timeline).toHaveClass('timeline');
+  await expect(timeline.getByRole('listitem')).toHaveCount(3);
+  await expect(timeline.getByRole('listitem').nth(1)).toHaveText('接下來 1–2 週：範例時程乙。');
+  await expect(timeline.locator('.timeline__time')).toHaveText([
+    '第 1–3 天：',
+    '接下來 1–2 週：',
+    '3 週後（範例補充）：',
+  ]);
+
+  // 只有部分項目以時間開頭的清單，維持一般的項目符號
+  await expect(lists.nth(1)).not.toHaveClass(/timeline/);
+  await expect(lists.nth(1)).toHaveCSS('list-style-type', 'disc');
+});
+
+test('時間軸的圓點與直線在列印、高對比與放大文字時都還在', async ({ page }) => {
+  await page.goto(article);
+  const marks = () =>
+    page.locator('.timeline > li').first().evaluate((item) => {
+      const [dot, line] = ['::before', '::after'].map((name) => getComputedStyle(item, name));
+      const text = item.querySelector('.timeline__time')!.getBoundingClientRect();
+      return {
+        dot: parseFloat(dot!.borderLeftWidth) > 0 && dot!.borderLeftStyle === 'solid',
+        line: parseFloat(line!.borderLeftWidth) > 0 && parseFloat(line!.height) > 0,
+        // 圓點的右緣不會碰到文字
+        gap: text.left - item.getBoundingClientRect().left - parseFloat(dot!.width),
+      };
+    });
+  await page.emulateMedia({ media: 'print' });
+  expect(await marks()).toMatchObject({ dot: true, line: true });
+  await page.emulateMedia({ media: 'screen', forcedColors: 'active' });
+  expect(await marks()).toMatchObject({ dot: true, line: true });
+  await page.emulateMedia({ media: 'screen', forcedColors: null });
+  await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
+  expect(await marks()).toMatchObject({ dot: true, line: true });
+  expect((await marks()).gap).toBeGreaterThan(8);
+});
+
 test('表格太寬時只在表格內捲動', async ({ page }) => {
   await page.goto(article);
   const region = page.getByRole('region', { name: '表格' });

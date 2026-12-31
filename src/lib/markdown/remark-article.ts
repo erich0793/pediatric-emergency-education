@@ -2,9 +2,15 @@ import type { Blockquote, Heading, PhrasingContent, Root, RootContent } from 'md
 import { toString } from 'mdast-util-to-string';
 import { SKIP, visit } from 'unist-util-visit';
 import type { VFile } from 'vfile';
-import { FAQ_SECTION_ID, identifySections, writtenSections } from '../../config/article-sections.ts';
+import {
+  COURSE_SECTION_ID,
+  FAQ_SECTION_ID,
+  identifySections,
+  writtenSections,
+} from '../../config/article-sections.ts';
 import { calloutTypes, findCalloutMarker, isCalloutType } from './callouts.ts';
 import { splitCitations } from './citations.ts';
+import { isTimeline, markTimeline } from './timeline.ts';
 
 /**
  * 把文章 Markdown 轉成網站需要的結構：
@@ -14,6 +20,7 @@ import { splitCitations } from './citations.ts';
  * 3. [!CAUTION] 等標記轉成提醒區塊。
  * 4. [@參考資料id] 轉成上標數字，連到文末的參考資料。
  * 5. 表格外加可捲動的容器，避免在小螢幕撐破版面。
+ * 6. 「疾病通常如何發展？」的清單，每一項都以粗體的時間開頭時，顯示成時間軸。
  *
  * 任何無法辨識的內容都會讓建置失敗，不會默默略過。
  */
@@ -129,6 +136,7 @@ function groupSections(nodes: RootContent[], allowCustomHeadings: boolean): Root
 
     const id = ids.shift()!;
     setHeadingId(heading, id);
+    if (id === COURSE_SECTION_ID) content.filter(isTimeline).forEach(markTimeline);
     const body = id === FAQ_SECTION_ID ? groupQuestions(content) : content;
     return wrap('section', { className: ['article-section'] }, [heading, ...body]);
   });
