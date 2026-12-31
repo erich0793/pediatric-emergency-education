@@ -89,6 +89,7 @@ npm run dev
 ```text
 ├── src/
 │   ├── content/articles/   已核准、會公開的文章
+│   ├── content/figures/    已公開文章使用的插圖（SVG）
 │   ├── config/             網站名稱、分類、文章架構與網址設定
 │   ├── pages/              各個頁面
 │   ├── layouts/            頁面與文章版型

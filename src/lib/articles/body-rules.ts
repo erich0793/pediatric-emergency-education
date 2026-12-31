@@ -13,6 +13,7 @@ import {
 } from '../../config/article-sections.ts';
 import { calloutTypes, findCalloutMarker, isCalloutType } from '../markdown/callouts.ts';
 import { findMalformedCitations, splitCitations } from '../markdown/citations.ts';
+import { findFigureProblems, readFigure } from '../markdown/figures.ts';
 import { parseMarkdown } from '../markdown/parse.ts';
 import type { Article } from './schema.ts';
 
@@ -44,6 +45,7 @@ export function findBodyProblems(
     ...checkLeftoverSyntax(tree),
     ...checkCitations(tree, article),
     ...checkCallouts(tree),
+    ...findFigureProblems(tree),
     ...checkQuestions(tree),
     ...checkDangerSection(tree),
     ...checkAbsoluteClaims(text),
@@ -241,7 +243,8 @@ export function extractPassages(body: string): { id: string; text: string }[] {
 function sentencesOf(node: RootContent): string[] {
   if (node.type === 'listItem') return [textOf(node)];
   if (node.type === 'paragraph') {
-    return textOf(node)
+    // 插圖以圖說搜尋；替代文字在畫面上看不到，不列入
+    return (readFigure(node)?.caption ?? textOf(node))
       .split(/(?<=[。？！])/)
       .map((sentence) => sentence.trim())
       .filter((sentence) => sentence !== '' && !sentence.endsWith('：'));
@@ -253,7 +256,7 @@ function sentencesOf(node: RootContent): string[] {
 
 /** 去除 Markdown 語法、提醒區塊標記與引用標記後的純文字 */
 function textOf(node: Root | RootContent): string {
-  return splitCitations(toString(node).replace(/^\[![A-Z]+\]\s*/, ''))
+  return splitCitations(toString(node, { includeImageAlt: false }).replace(/^\[![A-Z]+\]\s*/, ''))
     .map((part) => (part.type === 'text' ? part.value : ''))
     .join('')
     .replace(/(?<=[。，、；：？！」）])\s+/g, '') // 引用標記前後的空格

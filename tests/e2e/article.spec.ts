@@ -163,6 +163,29 @@ test('時間軸的圓點與直線在列印、高對比與放大文字時都還�
   expect((await marks()).gap).toBeGreaterThan(8);
 });
 
+test('插圖直接放在網頁，有替代文字與圖說，id 不會重複', async ({ page }) => {
+  await page.goto(article);
+  const figures = page.locator('.prose .figure');
+  await expect(figures).toHaveCount(2);
+  await expect(page.getByRole('img', { name: '第一張範例插圖的替代文字' })).toBeVisible();
+  await expect(figures.nth(1).locator('figcaption')).toHaveText('第二張範例插圖的圖說');
+  await expect(page.locator('body')).not.toContainText('只在檔案裡的標題');
+
+  const { ids, box } = await page.evaluate(() => ({
+    ids: [...document.querySelectorAll('[id]')].map(({ id }) => id),
+    box: document.querySelector('.figure svg')!.getBoundingClientRect().toJSON(),
+  }));
+  expect(ids.filter((id, index) => ids.indexOf(id) !== index)).toEqual([]);
+  expect(ids).toEqual(expect.arrayContaining(['figure-1-arrow', 'figure-2-arrow']));
+  // 依照 viewBox 的比例縮放，深色線條一律有白底
+  expect(box.width / box.height).toBeCloseTo(120 / 90, 1);
+  await page.emulateMedia({ forcedColors: 'active' });
+  await expect(page.locator('.figure svg').first()).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+
+  await page.goto('articles/sample-second/');
+  await expect(page.getByRole('img', { name: '第一張範例插圖的替代文字' })).toBeVisible();
+});
+
 test('表格太寬時只在表格內捲動', async ({ page }) => {
   await page.goto(article);
   const region = page.getByRole('region', { name: '表格' });

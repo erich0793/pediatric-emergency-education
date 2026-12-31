@@ -7,12 +7,13 @@
  * npm run article approve <slug>     核准文章。只有 Erich醫師本人可以決定
  */
 import { existsSync } from 'node:fs';
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
 import { categories, getCategory } from '../src/config/categories.ts';
 import { site } from '../src/config/site.ts';
-import { formatProblems, scanArticles } from '../src/lib/articles/scan.ts';
+import { figureFile, figureIds, readFigureSource } from '../src/lib/articles/figures.ts';
+import { formatProblems, scanArticles, type ScannedArticle } from '../src/lib/articles/scan.ts';
 import { reviewStatusLabels } from '../src/lib/articles/schema.ts';
 import { formatDate } from '../src/lib/format.ts';
 import { compareVersions } from './check-history.ts';
@@ -106,7 +107,15 @@ async function revise(slug: string) {
   const [major, minor] = current.data.version.split('.').map(Number);
   const version = `${major}.${minor! + 1}.0`;
   const source = await readFile(path.join(root, current.file), 'utf8');
+  const figures = await readFigures(current.file, current.body);
+  for (const [id, content] of figures) {
+    const existing = await readFigureSource(root, figureFile(draft, id));
+    if (existing !== null && existing !== content) {
+      throw new UsageError(`${figureFile(draft, id)} 已經有內容不同的插圖，請先改名或移走。`);
+    }
+  }
   await mkdir(path.join(root, DRAFTS), { recursive: true });
+  await writeFigures(draft, figures);
   await writeFile(
     path.join(root, draft),
     setFields(source, {
@@ -136,9 +145,21 @@ async function approve(slug: string, ask: Ask) {
     throw new UsageError(`還有待查證的參考資料，無法核准：${unverified.map(({ id }) => id).join('、')}`);
   }
   const target = `${PUBLIC}/${path.posix.basename(draft.file)}`;
-  const online = (await scanArticles(root, [PUBLIC])).articles.find((item) => item.data.slug === slug);
+  const publicArticles = (await scanArticles(root, [PUBLIC])).articles;
+  const online = publicArticles.find((item) => item.data.slug === slug);
   if (online && compareVersions(data.version, online.data.version) <= 0) {
     throw new UsageError(`版本必須大於公開中的 ${online.data.version}，目前是 ${data.version}。`);
+  }
+
+  const others = publicArticles.filter((item) => item !== online);
+  const figures = await readFigures(draft.file, draft.body);
+  for (const [id, content] of figures) {
+    const owner = findFigureOwner(others, id);
+    if (owner && (await readFigureSource(root, figureFile(target, id))) !== content) {
+      throw new UsageError(
+        `插圖 ${id} 也用在已公開的「${owner.data.title}」，但內容不同。請換一個代號，才不會改到已經核准的文章。`,
+      );
+    }
   }
 
   const statement = approvalStatement(data.title, data.version);
@@ -148,8 +169,9 @@ async function approve(slug: string, ask: Ask) {
 分類：${getCategory(data.category).name}
 版本：${data.version}，更新日期 ${formatDate(data.updatedAt)}
 參考資料：${data.references.length} 筆，其中 ${abstracts} 筆只核對過論文摘要
+插圖：${figures.size === 0 ? '無' : `${figures.size} 張（${[...figures.keys()].join('、')}）`}
 
-核准代表 ${site.author}本人已經逐字審閱內容、警訊與參考資料。
+核准代表 ${site.author}本人已經逐字審閱內容、警訊、插圖與參考資料。
 檢查表請見 MEDICAL_REVIEW.md。這個決定不能由 AI 工具代替。
 
 請輸入下面這句話完成核准，輸入其他內容會取消：
@@ -163,9 +185,55 @@ ${statement}`);
     published: 'true',
   });
   await mkdir(path.join(root, PUBLIC), { recursive: true });
+  await writeFigures(target, figures);
   await writeFile(path.join(root, target), approved);
   await rm(path.join(root, draft.file));
+  await removeOldFigures(draft.file, target, [...figures.keys()], online, others);
   console.log(`\n已核准，檔案移到 ${target}\n合併到 main 分支之後，文章才會出現在網站上。`);
+}
+
+/** 文章的插圖：代號 → SVG 內容。檔案是否存在，已經由文章檢查確認 */
+async function readFigures(articleFile: string, body: string): Promise<Map<string, string>> {
+  const figures = new Map<string, string>();
+  for (const id of figureIds(body)) {
+    const content = await readFigureSource(root, figureFile(articleFile, id));
+    if (content === null) throw new UsageError(`找不到插圖 ${figureFile(articleFile, id)}。`);
+    figures.set(id, content);
+  }
+  return figures;
+}
+
+async function writeFigures(articleFile: string, figures: Map<string, string>) {
+  for (const [id, content] of figures) {
+    const file = path.join(root, figureFile(articleFile, id));
+    await mkdir(path.dirname(file), { recursive: true });
+    await writeFile(file, content);
+  }
+}
+
+function findFigureOwner(articles: ScannedArticle[], id: string): ScannedArticle | undefined {
+  return articles.find(({ body }) => figureIds(body).includes(id));
+}
+
+/** 核准之後：移走草稿的插圖，並刪除新版本不再使用的公開插圖。其他文章還在用的都會保留 */
+async function removeOldFigures(
+  draftFile: string,
+  target: string,
+  ids: string[],
+  online: ScannedArticle | undefined,
+  others: ScannedArticle[],
+) {
+  // 其他草稿可能還沒寫完，無法解析，因此直接比對文字
+  const names = (await readdir(path.join(root, DRAFTS))).filter((name) => /\.mdx?$/.test(name));
+  const drafts = await Promise.all(names.map((name) => readFile(path.join(root, DRAFTS, name), 'utf8')));
+  for (const id of ids) {
+    const inUse = drafts.some((source) => new RegExp(`figure:${id}(?![a-z0-9-])`).test(source));
+    if (!inUse) await rm(path.join(root, figureFile(draftFile, id)));
+  }
+  for (const id of figureIds(online?.body ?? '')) {
+    if (ids.includes(id) || findFigureOwner(others, id)) continue;
+    await rm(path.join(root, figureFile(target, id)), { force: true });
+  }
 }
 
 type Ask = (question: string) => Promise<string>;

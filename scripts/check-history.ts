@@ -9,6 +9,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { parseFrontmatter } from '@astrojs/markdown-remark';
+import { figureFile, figureIds } from '../src/lib/articles/figures.ts';
 import { baseRef, git, lines, root } from './lib/git.ts';
 import { report } from './lib/report.ts';
 
@@ -70,13 +71,25 @@ function isPublic({ reviewStatus, published }: ArticleVersion): boolean {
 function readArticlesAt(ref: string): ArticleVersion[] {
   return lines(git('ls-tree', '-r', '--name-only', ref, '--', folder))
     .filter(isArticle)
-    .map((file) => parseVersion(git('show', `${ref}:${file}`)));
+    .map((file) =>
+      parseVersion(git('show', `${ref}:${file}`), (id) => showFigure(ref, figureFile(file, id))),
+    );
 }
 
 function readCurrentArticles(): ArticleVersion[] {
   return lines(git('ls-files', '--cached', '--others', '--exclude-standard', '--', folder))
     .filter((file) => isArticle(file) && existsSync(path.join(root, file)))
-    .map((file) => parseVersion(readFileSync(path.join(root, file), 'utf8')));
+    .map((file) =>
+      parseVersion(readFileSync(path.join(root, file), 'utf8'), (id) => {
+        const figure = path.join(root, figureFile(file, id));
+        return existsSync(figure) ? readFileSync(figure, 'utf8').trim() : '';
+      }),
+    );
+}
+
+/** 當時沒有這個檔案時視為空白 */
+function showFigure(ref: string, file: string): string {
+  return git('ls-tree', '--name-only', ref, '--', file) ? git('show', `${ref}:${file}`) : '';
 }
 
 function isArticle(file: string): boolean {
@@ -84,7 +97,10 @@ function isArticle(file: string): boolean {
 }
 
 /** 舊版文章可能不符合新的格式規則，因此只取出需要比較的欄位；格式由 check:content 檢查 */
-export function parseVersion(source: string): ArticleVersion {
+export function parseVersion(
+  source: string,
+  readFigure: (id: string) => string = () => '',
+): ArticleVersion {
   const { frontmatter: data, content: body } = parseFrontmatter(source);
   const date = data.reviewedAt instanceof Date ? data.reviewedAt.toISOString().slice(0, 10) : data.reviewedAt;
   // 其他欄位（摘要、重點、參考資料等）也算內容，一併放進 body 比較
@@ -96,7 +112,8 @@ export function parseVersion(source: string): ArticleVersion {
     reviewStatus: String(reviewStatus),
     reviewedAt: date ? String(date) : null,
     published: published === true,
-    body: JSON.stringify(content) + body.trim(),
+    // 插圖也是醫學內容：只換圖、不改文字時，同樣要更新版本並重新審閱
+    body: JSON.stringify(content) + body.trim() + figureIds(body).map(readFigure).join(''),
   };
 }
 

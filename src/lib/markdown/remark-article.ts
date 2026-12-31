@@ -8,8 +8,10 @@ import {
   identifySections,
   writtenSections,
 } from '../../config/article-sections.ts';
+import { loadFigureSvg } from '../articles/figures.ts';
 import { calloutTypes, findCalloutMarker, isCalloutType } from './callouts.ts';
 import { splitCitations } from './citations.ts';
+import { readFigure, type Figure } from './figures.ts';
 import { isTimeline, markTimeline } from './timeline.ts';
 
 /**
@@ -21,6 +23,7 @@ import { isTimeline, markTimeline } from './timeline.ts';
  * 4. [@參考資料id] 轉成上標數字，連到文末的參考資料。
  * 5. 表格外加可捲動的容器，避免在小螢幕撐破版面。
  * 6. 「疾病通常如何發展？」的清單，每一項都以粗體的時間開頭時，顯示成時間軸。
+ * 7. 插圖的 SVG 直接放進 <figure>，不另外產生圖片檔。
  *
  * 任何無法辨識的內容都會讓建置失敗，不會默默略過。
  */
@@ -29,6 +32,7 @@ export function remarkArticle() {
     transformCallouts(tree);
     transformCitations(tree, referenceNumbers(file));
     wrapTables(tree);
+    embedFigures(tree, file);
     tree.children = groupSections(tree.children, isGuide(file));
   };
 }
@@ -119,6 +123,45 @@ function wrapTables(tree: Root) {
     );
     return SKIP;
   });
+}
+
+function embedFigures(tree: Root, file: VFile) {
+  let count = 0;
+  visit(tree, 'paragraph', (node, index, parent) => {
+    const figure = readFigure(node);
+    if (!figure || !parent || index === undefined) return;
+    count += 1;
+    parent.children[index] = {
+      type: 'blockquote',
+      data: {
+        hName: 'figure',
+        hProperties: { className: ['figure'], dataFigure: figure.id },
+        hChildren: [
+          figureContent(file, figure, `figure-${count}`),
+          element('figcaption', [{ type: 'text', value: figure.caption }]),
+        ],
+      },
+      children: [],
+    };
+    return SKIP;
+  });
+}
+
+/** 還沒畫好的插圖，在草稿顯示說明，醫師仍然可以先審閱文字；其他文章一律停止建置 */
+function figureContent(file: VFile, figure: Figure, prefix: string) {
+  try {
+    return loadFigureSvg(file.path, figure, prefix);
+  } catch (error) {
+    const status: unknown = file.data.astro?.frontmatter?.reviewStatus;
+    if (status !== 'draft' && status !== 'pending_review') {
+      throw new Error(`插圖「${figure.id}」無法使用：${(error as Error).message}`);
+    }
+    return element('p', [{ type: 'text', value: `插圖「${figure.id}」還沒有完成：${figure.alt}` }]);
+  }
+}
+
+function element(tagName: string, children: { type: 'text'; value: string }[]) {
+  return { type: 'element' as const, tagName, properties: {}, children };
 }
 
 function groupSections(nodes: RootContent[], allowCustomHeadings: boolean): RootContent[] {

@@ -8,7 +8,8 @@
  * 3. 站內連結、錨點與 base path 都正確。
  * 4. 每張 QR code 都能掃描，而且直接指向該篇文章。
  * 5. 一頁單張沒有遺漏任何一項就醫警訊。
- * 6. 沒有載入任何第三方資源。
+ * 6. 每篇文章的插圖和原稿相同，一張不多、一張不少。
+ * 7. 沒有載入任何第三方資源。
  */
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -29,6 +30,7 @@ import { scanArticles, type ScannedArticle } from '../src/lib/articles/scan.ts';
 import { isPublishable } from '../src/lib/articles/schema.ts';
 import { groupBySymptom } from '../src/lib/articles/symptoms.ts';
 import { splitCitations } from '../src/lib/markdown/citations.ts';
+import { findFigures } from '../src/lib/markdown/figures.ts';
 import { parseMarkdown } from '../src/lib/markdown/parse.ts';
 import type { SearchDocument } from '../src/lib/search.ts';
 import { root } from './lib/git.ts';
@@ -158,10 +160,12 @@ function checkLeaks(
   return problems;
 }
 
-/** 文章中足以辨識出處的句子（12 個字以上） */
+/** 文章中足以辨識出處的句子（12 個字以上），包含插圖的替代文字與圖說 */
 function sentences({ data, body }: ScannedArticle): string[] {
+  const tree = parseMarkdown(body);
   const found = [data.summary, data.scopeNote, ...data.keyPoints];
-  visit(parseMarkdown(body), 'text', (node) => {
+  visit(tree, 'image', ({ alt, title }) => void found.push(alt ?? '', title ?? ''));
+  visit(tree, 'text', (node) => {
     for (const part of splitCitations(node.value)) {
       // 時間軸會把開頭的冒號和後面的文字分開，先去除才比對得到
       if (part.type === 'text') found.push(part.value.replace(/^\s*[：:，,]/, '').trim());
@@ -312,6 +316,11 @@ function checkLists(
 
   for (const { data, body } of published) {
     const html = text.get(`articles/${data.slug}/index.html`) ?? '';
+    compare(
+      `${data.slug} 的插圖`,
+      [...html.matchAll(/<figure\b[^>]*\sdata-figure="([^"]+)"/g)].map(([, id]) => id!),
+      findFigures(parseMarkdown(body)).map(({ id }) => id),
+    );
     const missing = listSections(body).filter(({ id }) => !html.includes(` id="${id}"`));
     if (missing.length > 0) {
       problems.push(`${data.slug} 缺少段落：${missing.map(({ heading }) => heading).join('、')}`);

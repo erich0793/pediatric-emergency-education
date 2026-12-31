@@ -46,6 +46,7 @@ const cases: [name: string, change: Change, expected: string][] = [
   ['首頁的症狀名稱和連結不符', edit('index.html', '>起疹子<', '>燙傷<'), 'index.html 的症狀入口：缺少 起疹子'],
   ['症狀頁多出文章', insert(symptomPage, '<h3 class="card__title"><a href="/pediatric-emergency-education/articles/">x</a></h3>'), `${symptomPage}：多出`],
   ['指引類文章缺少自訂的段落', edit(guide, 'id="section-1"', 'id="removed"'), 'sample-guide 缺少段落：範例段落一要準備什麼？'],
+  ['文章缺少插圖', edit(article, 'data-figure="sample-figure-two"', 'data-removed=""'), 'sample-approved 的插圖：缺少 sample-figure-two'],
   ['文章缺少段落', edit(article, 'id="when-to-seek-care"', 'id="removed"'), '缺少段落：哪些情況需要立即就醫？'],
   ['測試版可以被搜尋引擎收錄', edit('disclaimer/index.html', '<meta name="robots" content="noindex">', ''), '不應該被搜尋引擎收錄'],
   ['一頁單張缺少就醫警訊', edit(handout, '測試項目一', ''), 'sample-approved 的一頁單張缺少就醫警訊：測試項目一'],

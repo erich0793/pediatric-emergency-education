@@ -31,7 +31,9 @@ export async function createProject(articles: Record<string, string>) {
     }
   }
 
-  await rm(path.join(directory, 'src/content/articles'), { recursive: true, force: true });
+  for (const folder of ['articles', 'figures']) {
+    await rm(path.join(directory, 'src/content', folder), { recursive: true, force: true });
+  }
   for (const [file, content] of Object.entries(articles)) {
     const target = path.join(directory, file);
     await mkdir(path.dirname(target), { recursive: true });

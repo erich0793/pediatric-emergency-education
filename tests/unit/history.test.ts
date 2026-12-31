@@ -35,6 +35,15 @@ describe('網址不可以失效', () => {
   });
 });
 
+test('只換插圖、沒有修改文字時，也必須更新版本', () => {
+  const source = `---\nslug: croup\nversion: 1.0.0\nreviewStatus: approved\nreviewedAt: 2026-01-01\npublished: true\n---\n\n${'!'}[替代文字](figure:sample "圖說")\n`;
+  const read: string[] = [];
+  const parse = (svg: string) => parseVersion(source, (id) => (read.push(id), svg));
+  expect(compareArticles([parse('舊圖')], [parse('舊圖')])).toEqual([]);
+  expect(compareArticles([parse('舊圖')], [parse('新圖')])).toHaveLength(1);
+  expect(new Set(read)).toEqual(new Set(['sample']));
+});
+
 describe('修改內容必須更新版本', () => {
   test('沒有修改', () => {
     expect(compareArticles([article()], [article()])).toEqual([]);

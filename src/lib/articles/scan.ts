@@ -2,6 +2,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { parseFrontmatter } from '@astrojs/markdown-remark';
 import { findBodyProblems } from './body-rules.ts';
+import { findFigureFileProblems, findFigureFolderProblems } from './figures.ts';
 import { findHandoutProblems } from './handout.ts';
 import { articleSchema, type Article } from './schema.ts';
 
@@ -42,6 +43,10 @@ export async function scanArticles(
     if (result.article) articles.push(result.article);
   }
 
+  for (const source of sources) {
+    const inFolder = articles.filter(({ file }) => path.posix.dirname(file) === source);
+    problems.push(...(await findFigureFolderProblems(root, source, inFolder)));
+  }
   problems.push(...findAddressConflicts(articles));
   return { articles, problems };
 }
@@ -86,6 +91,7 @@ async function readArticle(
   const messages = [
     ...findBodyProblems(article.body, article.data),
     ...findHandoutProblems(article.body),
+    ...(await findFigureFileProblems(root, file, article.body)),
   ];
   const unfinished = source.split('【待填寫').length - 1;
   if (unfinished > 0) messages.push(`還有 ${unfinished} 處【待填寫】沒有完成`);

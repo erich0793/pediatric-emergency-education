@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { readFile, readdir } from 'node:fs/promises';
+import { readFile, readdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { afterAll, describe, expect, test } from 'vitest';
 import { approvalStatement, setFields } from '../../scripts/article.ts';
@@ -24,6 +24,15 @@ const fixture = (name: string) =>
 const rename = (source: string, slug: string, fields: Record<string, string> = {}) =>
   setFields(source, { slug, aliases: '[]', ...fields });
 
+/** sample-approved 使用的插圖。少了插圖也會被擋下，就測不到原本要測的問題 */
+async function sampleFigures(): Promise<Record<string, string>> {
+  const files = ['sample-figure.svg', 'sample-figure-two.svg'].map(async (name) => [
+    `src/content/figures/${name}`,
+    await readFile(new URL(`../fixtures/figures/${name}`, import.meta.url), 'utf8'),
+  ]);
+  return Object.fromEntries(await Promise.all(files));
+}
+
 async function readAll(directory: string): Promise<string> {
   const entries = await readdir(directory, { recursive: true, withFileTypes: true });
   const contents = await Promise.all(
@@ -38,6 +47,7 @@ describe.concurrent('發布閘門', () => {
   test('公開資料夾混入未核准的文章時，只會輸出已核准且發布的文章', async () => {
     const [approved, pending] = await Promise.all([fixture('sample-approved'), fixture('hidden-pending')]);
     const { directory, build, script } = await project({
+      ...(await sampleFigures()),
       'src/content/articles/approved.md': rename(approved, 'approved'),
       'src/content/articles/pending.md': rename(pending, 'pending'),
       'src/content/articles/unpublished.md': rename(await fixture('hidden-approved-unpublished'), 'unpublished'),
@@ -85,6 +95,7 @@ describe.concurrent('發布閘門', () => {
   test('狀態自相矛盾時，建置必須失敗，而且不留下任何頁面', async () => {
     const [approved, pending] = await Promise.all([fixture('sample-approved'), fixture('hidden-pending')]);
     const { directory, build } = await project({
+      ...(await sampleFigures()),
       'src/content/articles/forced.md': rename(pending, 'forced', { published: 'true' }),
       'src/content/articles/no-reviewer.md': rename(approved, 'no-reviewer', { reviewer: 'null' }),
       'src/content/articles/stale.md': rename(approved, 'stale', { updatedAt: '2026-02-01' }),
@@ -101,6 +112,7 @@ describe.concurrent('發布閘門', () => {
     for (const file of ['forced', 'no-reviewer', 'stale', 'real-name', 'unverified', 'wrong-name']) {
       expect(output).toContain(`${file}.md`);
     }
+    expect(output).not.toContain('找不到插圖');
     expect(output).not.toContain('某個真實姓名');
     expect(existsSync(path.join(directory, 'dist/index.html'))).toBe(false);
   });
@@ -141,5 +153,54 @@ describe.concurrent('發布閘門', () => {
     expect((await script('article', ['revise', 'flow'])).code).toBe(0);
     expect(await read(draft)).toMatch(/version: 1\.1\.0\nreviewStatus: pending_review\nreviewedAt: null/);
     expect(await read(online)).toContain('version: 1.0.0');
+  });
+
+  test('插圖和文章一起核准、公開與修改，還沒核准的插圖不會公開', async () => {
+    const svg = (color: string) =>
+      `<${'svg'} viewBox="0 0 10 10"><path id="line" d="M0 0H9" stroke="${color}"/></svg>\n`;
+    const image = `${'!'}[插圖的替代文字](figure:flow-figure "插圖的圖說")`;
+    const pending = (await fixture('hidden-pending'))
+      .replaceAll('UNAPPROVED-SENTINEL', '')
+      .replace(/(## 為什麼會出現這些症狀？\n\n)/, `$1${image}\n\n`);
+    expect(pending).toContain('figure:flow-figure');
+
+    const draft = 'private/articles/flow.md';
+    const draftFigure = 'private/figures/flow-figure.svg';
+    const figure = 'src/content/figures/flow-figure.svg';
+    const { directory, build, script } = await project({
+      [draft]: rename(pending, 'flow'),
+      [draftFigure]: svg('red'),
+    });
+    const at = (file: string) => path.join(directory, file);
+    const statement = (version: string) => `${approvalStatement('隱藏待審稿', version)}\n`;
+
+    expect((await script('article', ['approve', 'flow'], '同意\n')).code).toBe(1);
+    expect(existsSync(at(figure))).toBe(false);
+
+    const approved = await script('article', ['approve', 'flow'], statement('1.0.0'));
+    expect(approved.output).toContain('插圖：1 張（flow-figure）');
+    expect(approved.code).toBe(0);
+    expect(existsSync(at(draftFigure))).toBe(false);
+    expect(await readFile(at(figure), 'utf8')).toBe(svg('red'));
+
+    expect((await build()).code).toBe(0);
+    const html = await readFile(at('dist/articles/flow/index.html'), 'utf8');
+    expect(html).toContain('data-figure="flow-figure"');
+    expect(html).toContain('id="figure-1-line"');
+    expect(html).toContain('插圖的圖說');
+    expect((await readdir(at('dist'), { recursive: true })).join()).not.toContain('flow-figure');
+
+    // 修改時複製一份草稿，公開中的插圖不變；重新核准之後才會換成新的圖
+    expect((await script('article', ['revise', 'flow'])).code).toBe(0);
+    await writeFile(at(draftFigure), svg('blue'));
+    expect(await readFile(at(figure), 'utf8')).toBe(svg('red'));
+    expect((await script('article', ['approve', 'flow'], statement('1.1.0'))).code).toBe(0);
+    expect(await readFile(at(figure), 'utf8')).toBe(svg('blue'));
+
+    // 公開資料夾混入沒有文章使用的插圖時，不可以發布
+    await writeFile(at('src/content/figures/unused.svg'), svg('red'));
+    const blocked = await build();
+    expect(blocked.code).not.toBe(0);
+    expect(blocked.output).toContain('unused.svg');
   });
 });
