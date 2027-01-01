@@ -20,6 +20,12 @@ export function symptomRoute(id: string): string {
   return `/symptoms/${id}/`;
 }
 
+/** 閱讀筆記的列表與單篇。沒有公開的筆記時不會產生 */
+export const NOTES_ROUTE = '/notes/';
+export function noteRoute(slug: string): string {
+  return `${NOTES_ROUTE}${slug}/`;
+}
+
 /** 一頁單張，給醫護人員列印 */
 export function handoutRoute(slug: string): string {
   return `${articleRoute(slug)}handout/`;

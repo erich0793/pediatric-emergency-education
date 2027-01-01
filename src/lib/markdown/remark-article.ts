@@ -33,13 +33,14 @@ export function remarkArticle() {
     transformCitations(tree, referenceNumbers(file));
     wrapTables(tree);
     embedFigures(tree, file);
-    tree.children = groupSections(tree.children, isGuide(file));
+    tree.children = groupSections(tree.children, allowsCustomHeadings(file));
   };
 }
 
-/** 指引類文章可以自訂大標題；標題的數量與順序已經由 body-rules.ts 檢查 */
-function isGuide(file: VFile): boolean {
-  return file.data.astro?.frontmatter?.kind === 'guide';
+/** 指引類文章與閱讀筆記（設定區有 book）可以自訂大標題；內文的規則已經由 body-rules.ts 檢查 */
+function allowsCustomHeadings(file: VFile): boolean {
+  const { kind, book } = file.data.astro?.frontmatter ?? {};
+  return kind === 'guide' || book !== undefined;
 }
 
 /** 參考資料的編號就是它在 front matter 清單中的順序 */

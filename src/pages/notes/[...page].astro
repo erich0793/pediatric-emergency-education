@@ -1,0 +1,27 @@
+---
+import NoteCard from '../../components/NoteCard.astro';
+import { site } from '../../config/site.ts';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { getNotes, type NoteEntry } from '../../lib/articles/published.ts';
+import { NOTES_ROUTE } from '../../lib/url.ts';
+
+/** page 沒有值時就是 /notes/。沒有公開的筆記時不產生這一頁，所以不使用 index.astro */
+export async function getStaticPaths() {
+  const notes = await getNotes();
+  return notes.length > 0 ? [{ params: { page: undefined }, props: { notes } }] : [];
+}
+
+interface Props {
+  notes: NoteEntry[];
+}
+---
+
+<BaseLayout title="閱讀筆記" description={site.noteNotice} route={NOTES_ROUTE}>
+  <header class="page-header">
+    <h1>閱讀筆記</h1>
+    <p>{site.noteNotice}</p>
+  </header>
+  <div class="card-grid">
+    {Astro.props.notes.map((note) => <NoteCard note={note} heading="h2" />)}
+  </div>
+</BaseLayout>

@@ -15,6 +15,7 @@ import { calloutTypes, findCalloutMarker, isCalloutType } from '../markdown/call
 import { findMalformedCitations, splitCitations } from '../markdown/citations.ts';
 import { findFigureProblems, readFigure } from '../markdown/figures.ts';
 import { parseMarkdown } from '../markdown/parse.ts';
+import type { Note } from '../notes/schema.ts';
 import type { Article } from './schema.ts';
 
 /**
@@ -53,19 +54,49 @@ export function findBodyProblems(
   ];
 }
 
+/**
+ * 檢查閱讀筆記的內文。段落可以自由安排，但引用格式、絕對語句與就醫說法的規則和文章相同。
+ *
+ * 不可以放圖片：書籍封面與內頁插圖都受著作權保護。
+ */
+export function findNoteProblems(
+  body: string,
+  note: Pick<Note, 'references' | 'summary'>,
+): string[] {
+  const tree = parseMarkdown(body);
+  const text = `${body}\n${note.summary}`;
+  const problems: string[] = [];
+  if (tree.children.length === 0) problems.push('筆記沒有內容');
+  visit(tree, ['image', 'imageReference'], () => {
+    problems.push('閱讀筆記不可以放圖片，書籍封面與內頁插圖都受著作權保護');
+  });
+  return [
+    ...problems,
+    ...checkHeadingUse(tree),
+    ...checkLeftoverSyntax(tree),
+    ...checkCitations(tree, note),
+    ...checkCallouts(tree),
+    ...checkAbsoluteClaims(text),
+    ...checkUrgency(text),
+  ];
+}
+
 const headingOf = (id: string) => writtenSections.find((section) => section.id === id)!.heading;
 
 function checkHeadings(tree: Root, kind: ArticleKind): string[] {
-  const problems: string[] = [];
-  const headings = tree.children.filter((node): node is Heading => node.type === 'heading');
+  const actual = sections(tree).map(({ title }) => title);
+  return [
+    ...checkHeadingUse(tree),
+    ...(kind === 'guide' ? checkGuideHeadings(actual) : checkDiseaseHeadings(actual)),
+  ];
+}
 
-  if (headings.some((heading) => heading.depth === 1)) {
+/** 文章與閱讀筆記共用：沒有一級標題，每個大標題底下都有內容 */
+function checkHeadingUse(tree: Root): string[] {
+  const problems: string[] = [];
+  if (tree.children.some((node) => node.type === 'heading' && node.depth === 1)) {
     problems.push('內文不可使用一級標題（# ），文章標題會自動由 title 產生');
   }
-
-  const actual = headings.filter((heading) => heading.depth === 2).map(headingText);
-  problems.push(...(kind === 'guide' ? checkGuideHeadings(actual) : checkDiseaseHeadings(actual)));
-
   for (const { title, content } of sections(tree)) {
     if (content.length === 0) problems.push(`「${title}」沒有內容`);
   }
@@ -122,7 +153,7 @@ function checkLeftoverSyntax(tree: Root): string[] {
   return problems;
 }
 
-function checkCitations(tree: Root, article: Pick<Article, 'references'>): string[] {
+function checkCitations(tree: Root, article: Pick<Article | Note, 'references'>): string[] {
   const problems: string[] = [];
   const known = new Set(article.references.map((reference) => reference.id));
   const cited = citedIds(tree);

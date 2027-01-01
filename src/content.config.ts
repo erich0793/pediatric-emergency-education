@@ -1,11 +1,12 @@
 import { defineCollection } from 'astro:content';
 import { resolveContentMode } from './config/content-mode.ts';
-import { reviewedArticles } from './lib/articles/loader.ts';
+import { reviewedArticles, reviewedNotes } from './lib/articles/loader.ts';
 import { articleSchema } from './lib/articles/schema.ts';
+import { noteSchema } from './lib/notes/schema.ts';
 
-const articles = defineCollection({
-  loader: reviewedArticles(resolveContentMode()),
-  schema: articleSchema,
-});
+const mode = resolveContentMode();
 
-export const collections = { articles };
+const articles = defineCollection({ loader: reviewedArticles(mode), schema: articleSchema });
+const notes = defineCollection({ loader: reviewedNotes(mode), schema: noteSchema });
+
+export const collections = { articles, notes };

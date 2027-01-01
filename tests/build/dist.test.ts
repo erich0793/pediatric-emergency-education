@@ -22,12 +22,16 @@ const guide = 'articles/sample-guide/index.html';
 const symptomPage = 'symptoms/fever/index.html';
 const symptomLink = (label: string, route: string) =>
   `<a class="symptom" href="/pediatric-emergency-education/${route}">${label}</a>`;
+const oldNote = 'notes/sample-old-note/index.html';
 const handout = 'articles/sample-approved/handout/index.html';
 const removedHandout = 'articles/sample-second/handout/index.html';
 
 const cases: [name: string, change: Change, expected: string][] = [
   ['未核准文章的句子', insert('index.html', '<p>第一個測試重點UNAPPROVED-SENTINEL</p>'), 'index.html 含有未核准文章的內容'],
   ['未核准文章的網址', insert('privacy/index.html', '/articles/hidden-draft/'), 'privacy/index.html 含有未核准文章的內容'],
+  ['未核准筆記的網址', insert('disclaimer/index.html', '/notes/hidden-note/'), 'disclaimer/index.html 含有未核准文章的內容'],
+  ['遺漏已核准的筆記', (directory) => rm(path.join(directory, oldNote)), `缺少檔案：${oldNote}`],
+  ['筆記列表多出連結', insert('notes/index.html', '<h2 class="card__title"><a href="/pediatric-emergency-education/about/">x</a></h2>'), 'notes/index.html：多出'],
   ['審稿預覽的字樣', insert('about/index.html', REVIEW_WATERMARK), 'about/index.html 含有審稿專用文字'],
   ['沒有填完的模板', insert(article, '【待填寫：內容】'), `${article} 含有審稿專用文字`],
   ['遺漏已核准的文章', (directory) => rm(path.join(directory, removed)), `缺少檔案：${removed}`],

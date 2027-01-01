@@ -1,9 +1,12 @@
 ---
 import { site } from '../config/site.ts';
-import { toPath } from '../lib/url.ts';
+import { getNotes } from '../lib/articles/published.ts';
+import { NOTES_ROUTE, toPath } from '../lib/url.ts';
 
 const links = [
   { route: '/articles/', label: '疾病列表' },
+  // 有公開的筆記才顯示。頁首只保留疾病列表，掃描 QR code 的家長才不會分心
+  ...((await getNotes()).length > 0 ? [{ route: NOTES_ROUTE, label: '閱讀筆記' }] : []),
   { route: '/about/', label: `關於 ${site.author}` },
   { route: '/disclaimer/', label: '使用聲明' },
   { route: '/privacy/', label: '隱私說明' },

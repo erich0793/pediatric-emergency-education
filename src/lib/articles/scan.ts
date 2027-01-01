@@ -1,25 +1,31 @@
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { parseFrontmatter } from '@astrojs/markdown-remark';
-import { findBodyProblems } from './body-rules.ts';
+import type { z } from 'astro/zod';
+import { noteSchema, type Note } from '../notes/schema.ts';
+import { findBodyProblems, findNoteProblems } from './body-rules.ts';
 import { findFigureFileProblems, findFigureFolderProblems } from './figures.ts';
 import { findHandoutProblems } from './handout.ts';
 import { articleSchema, type Article } from './schema.ts';
 
-export interface ScannedArticle {
+/** 讀取並通過格式檢查的一篇文章或閱讀筆記 */
+export interface Scanned<Data> {
   /** 相對於專案根目錄的路徑，一律使用 / */
   file: string;
-  data: Article;
+  data: Data;
   body: string;
 }
+
+export type ScannedArticle = Scanned<Article>;
+export type ScannedNote = Scanned<Note>;
 
 export interface Problem {
   file: string;
   message: string;
 }
 
-export interface ScanResult {
-  articles: ScannedArticle[];
+export interface ScanResult<Data> {
+  articles: Scanned<Data>[];
   problems: Problem[];
 }
 
@@ -32,22 +38,51 @@ export interface ScanResult {
 export async function scanArticles(
   root: string,
   sources: readonly string[],
-): Promise<ScanResult> {
-  const files = (await Promise.all(sources.map((source) => listFiles(root, source)))).flat();
-  const articles: ScannedArticle[] = [];
-  const problems: Problem[] = [];
-
-  for (const file of files) {
-    const result = await readArticle(root, file);
-    problems.push(...result.messages.map((message) => ({ file, message })));
-    if (result.article) articles.push(result.article);
-  }
+): Promise<ScanResult<Article>> {
+  const { articles, problems } = await scanFiles(root, sources, articleSchema, async (article) => [
+    ...findBodyProblems(article.body, article.data),
+    ...findHandoutProblems(article.body),
+    ...(await findFigureFileProblems(root, article.file, article.body)),
+  ]);
 
   for (const source of sources) {
     const inFolder = articles.filter(({ file }) => path.posix.dirname(file) === source);
     problems.push(...(await findFigureFolderProblems(root, source, inFolder)));
   }
   problems.push(...findAddressConflicts(articles));
+  return { articles, problems };
+}
+
+/** 讀取閱讀筆記。沒有固定的段落、插圖與一頁單張，其他規則和文章相同 */
+export async function scanNotes(
+  root: string,
+  sources: readonly string[],
+): Promise<ScanResult<Note>> {
+  const { articles, problems } = await scanFiles(root, sources, noteSchema, ({ body, data }) =>
+    findNoteProblems(body, data),
+  );
+  problems.push(...findAddressConflicts(articles));
+  return { articles, problems };
+}
+
+async function scanFiles<Data extends Article | Note>(
+  root: string,
+  sources: readonly string[],
+  schema: z.ZodType<Data>,
+  findProblems: (entry: Scanned<Data>) => string[] | Promise<string[]>,
+): Promise<ScanResult<Data>> {
+  const files = (await Promise.all(sources.map((source) => listFiles(root, source)))).flat();
+  const articles: Scanned<Data>[] = [];
+  const problems: Problem[] = [];
+
+  for (const file of files) {
+    const { article, messages } = await readEntry(root, file, schema);
+    if (article) {
+      articles.push(article);
+      messages.unshift(...(await findProblems(article)));
+    }
+    problems.push(...messages.map((message) => ({ file, message })));
+  }
   return { articles, problems };
 }
 
@@ -64,10 +99,11 @@ async function listFiles(root: string, source: string): Promise<string[]> {
     .sort();
 }
 
-async function readArticle(
+async function readEntry<Data extends Article | Note>(
   root: string,
   file: string,
-): Promise<{ article?: ScannedArticle; messages: string[] }> {
+  schema: z.ZodType<Data>,
+): Promise<{ article?: Scanned<Data>; messages: string[] }> {
   const source = await readFile(path.join(root, file), 'utf8');
 
   let parsed;
@@ -77,7 +113,7 @@ async function readArticle(
     return { messages: [`文章開頭的設定區（front matter）格式錯誤：${firstLine(error)}`] };
   }
 
-  const result = articleSchema.safeParse(parsed.frontmatter);
+  const result = schema.safeParse(parsed.frontmatter);
   if (!result.success) {
     return {
       messages: result.error.issues.map((issue) => {
@@ -87,12 +123,8 @@ async function readArticle(
     };
   }
 
-  const article: ScannedArticle = { file, data: result.data, body: parsed.content.trim() };
-  const messages = [
-    ...findBodyProblems(article.body, article.data),
-    ...findHandoutProblems(article.body),
-    ...(await findFigureFileProblems(root, file, article.body)),
-  ];
+  const article = { file, data: result.data, body: parsed.content.trim() };
+  const messages: string[] = [];
   const unfinished = source.split('【待填寫').length - 1;
   if (unfinished > 0) messages.push(`還有 ${unfinished} 處【待填寫】沒有完成`);
   const expectedSlug = path.posix.basename(file).replace(/\.mdx?$/, '');
@@ -103,7 +135,7 @@ async function readArticle(
 }
 
 /** 兩篇文章不可使用相同網址，包含舊網址（aliases） */
-function findAddressConflicts(articles: ScannedArticle[]): Problem[] {
+function findAddressConflicts(articles: Scanned<Article | Note>[]): Problem[] {
   const owners = new Map<string, string>();
   const problems: Problem[] = [];
   for (const { file, data } of articles) {

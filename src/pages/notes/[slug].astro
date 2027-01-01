@@ -1,0 +1,108 @@
+---
+import '../../styles/article.css';
+import { render } from 'astro:content';
+import RedirectPage from '../../components/RedirectPage.astro';
+import ReferenceList from '../../components/ReferenceList.astro';
+import { site } from '../../config/site.ts';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { getNotes, type NoteEntry } from '../../lib/articles/published.ts';
+import { formatDate } from '../../lib/format.ts';
+import { noteStructuredData } from '../../lib/structured-data.ts';
+import { noteRoute, NOTES_ROUTE, toPath } from '../../lib/url.ts';
+
+export async function getStaticPaths() {
+  const notes = await getNotes();
+  return notes.flatMap((note) =>
+    [note.data.slug, ...note.data.aliases].map((slug) => ({ params: { slug }, props: { note } })),
+  );
+}
+
+interface Props {
+  note: NoteEntry;
+}
+
+const { note } = Astro.props;
+const { data } = note;
+const { book } = data;
+const isOldAddress = Astro.params.slug !== data.slug;
+const { Content } = await render(note);
+---
+
+{
+  isOldAddress ? (
+    <RedirectPage title={data.title} route={noteRoute(data.slug)} />
+  ) : (
+    <BaseLayout
+      title={data.title}
+      description={data.summary}
+      route={noteRoute(data.slug)}
+      type="article"
+      structuredData={noteStructuredData(note)}
+    >
+      <article>
+        <header class="article-header">
+          <a class="article-header__category" href={toPath(NOTES_ROUTE)}>
+            閱讀筆記
+          </a>
+          <h1>{data.title}</h1>
+          <p class="article-header__summary">{data.summary}</p>
+          <dl class="article-meta">
+            <div>
+              <dt>書名</dt>
+              <dd>
+                {book.title}
+                {book.originalTitle && `（${book.originalTitle}）`}
+              </dd>
+            </div>
+            <div>
+              <dt>作者</dt>
+              <dd>{book.authors.join('、')}</dd>
+            </div>
+            {book.translators.length > 0 && (
+              <div>
+                <dt>譯者</dt>
+                <dd>{book.translators.join('、')}</dd>
+              </div>
+            )}
+            <div>
+              <dt>出版</dt>
+              <dd>
+                {book.publisher}，{book.year} 年
+              </dd>
+            </div>
+          </dl>
+        </header>
+
+        <div class="prose">
+          <p class="callout callout--note">{site.noteNotice}</p>
+          <Content />
+
+          {data.references.length > 0 && (
+            <section>
+              <h2 id="references">參考資料</h2>
+              <ReferenceList references={data.references} />
+            </section>
+          )}
+
+          <section>
+            <h2 id="note-info">筆記資訊</h2>
+            <dl class="article-info">
+              <div>
+                <dt>作者</dt>
+                <dd>{data.author}</dd>
+              </div>
+              <div>
+                <dt>版本</dt>
+                <dd>{data.version}</dd>
+              </div>
+              <div>
+                <dt>更新日期</dt>
+                <dd>{formatDate(data.updatedAt)}</dd>
+              </div>
+            </dl>
+          </section>
+        </div>
+      </article>
+    </BaseLayout>
+  )
+}

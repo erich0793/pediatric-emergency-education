@@ -5,6 +5,7 @@
 
 .prose > * + *,
 .prose section > * + *,
+.prose .article-preamble > * + *,
 .prose .faq-item > * + * {
   margin-top: var(--space-4);
 }

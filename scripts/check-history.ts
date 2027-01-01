@@ -13,7 +13,8 @@ import { figureFile, figureIds } from '../src/lib/articles/figures.ts';
 import { baseRef, git, lines, root } from './lib/git.ts';
 import { report } from './lib/report.ts';
 
-const folder = 'src/content/articles';
+/** 疾病文章與閱讀筆記各自比較，代號相同也不會混在一起 */
+const folders = ['src/content/articles', 'src/content/notes'];
 
 export interface ArticleVersion {
   slug: string;
@@ -68,7 +69,7 @@ function isPublic({ reviewStatus, published }: ArticleVersion): boolean {
   return reviewStatus === 'approved' && published;
 }
 
-function readArticlesAt(ref: string): ArticleVersion[] {
+function readArticlesAt(ref: string, folder: string): ArticleVersion[] {
   return lines(git('ls-tree', '-r', '--name-only', ref, '--', folder))
     .filter(isArticle)
     .map((file) =>
@@ -76,7 +77,7 @@ function readArticlesAt(ref: string): ArticleVersion[] {
     );
 }
 
-function readCurrentArticles(): ArticleVersion[] {
+function readCurrentArticles(folder: string): ArticleVersion[] {
   return lines(git('ls-files', '--cached', '--others', '--exclude-standard', '--', folder))
     .filter((file) => isArticle(file) && existsSync(path.join(root, file)))
     .map((file) =>
@@ -122,11 +123,11 @@ if (import.meta.main) {
   if (!base) {
     console.log('✓ 歷史檢查：沒有可以比較的舊版本，略過');
   } else {
-    const before = readArticlesAt(base);
+    const before = folders.map((folder) => readArticlesAt(base, folder));
     report(
       '歷史檢查',
-      compareArticles(before, readCurrentArticles()),
-      `已和 ${base} 的 ${before.length} 篇文章比較，全部通過`,
+      folders.flatMap((folder, index) => compareArticles(before[index]!, readCurrentArticles(folder))),
+      `已和 ${base} 的 ${before.flat().length} 篇文章比較，全部通過`,
     );
   }
 }

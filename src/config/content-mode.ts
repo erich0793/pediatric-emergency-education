@@ -1,23 +1,27 @@
 /**
  * 內容模式決定「讀哪些資料夾」與「是否只顯示已核准文章」。
+ * sources 是疾病文章的資料夾，notes 是閱讀筆記的資料夾。
  *
  * production  正式網站。只讀公開資料夾，只輸出已核准且發布的文章。
- * review      醫師審稿預覽。額外讀取 private/articles，會標示「待審稿」，只能在自己的電腦使用。
+ * review      醫師審稿預覽。額外讀取 private/ 的草稿，會標示「待審稿」，只能在自己的電腦使用。
  * fixtures    自動化測試。讀取測試用假文章，發布規則與正式網站完全相同。
  */
 export const contentModes = {
   production: {
     sources: ['src/content/articles'],
+    notes: ['src/content/notes'],
     outDir: './dist',
     showUnapproved: false,
   },
   review: {
     sources: ['src/content/articles', 'private/articles'],
+    notes: ['src/content/notes', 'private/notes'],
     outDir: './dist-review',
     showUnapproved: true,
   },
   fixtures: {
     sources: ['tests/fixtures/articles'],
+    notes: ['tests/fixtures/notes'],
     outDir: './dist-fixtures',
     showUnapproved: false,
   },

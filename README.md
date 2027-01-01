@@ -37,6 +37,7 @@ published: true
 |---|---|
 | 新增一篇文章 | [新增文章](docs/add-article.md) |
 | 修改、下架文章，或更改網址 | [修改文章](docs/edit-article.md) |
+| 新增閱讀筆記 | [新增閱讀筆記](docs/add-note.md) |
 | 審閱並核准醫學內容 | [醫學內容審核流程](MEDICAL_REVIEW.md) |
 | 了解文章的寫法與格式 | [內容撰寫指南](CONTENT_GUIDE.md) |
 | 第一次發布，或處理發布失敗 | [發布到 GitHub Pages](docs/deploy-github-pages.md) |
@@ -76,8 +77,9 @@ npm run dev
 | `npm run dev` | 預覽正式網站，只顯示已核准的文章 |
 | `npm run dev:review` | 預覽包含待審稿的網站，每一頁都會標示「待審稿預覽」 |
 | `npm run article` | 列出文章。加上 `new`、`revise` 或 `approve` 可以新增、修改與核准 |
+| `npm run note` | 列出閱讀筆記。加上 `revise` 或 `approve` 可以修改與核准 |
 | `npm run check` | 執行所有快速檢查：型別、文章、網址與版本、敏感資訊、單元測試 |
-| `npm run check:drafts` | 檢查 `private/articles` 的待審稿 |
+| `npm run check:drafts` | 檢查 `private/` 的待審稿 |
 | `npm run build` | 建置正式網站到 `dist/` |
 | `npm run check:dist` | 檢查 `dist/`：未核准內容、連結、搜尋、Sitemap 與 QR code |
 | `npm run test:build` | 實際建置網站，驗證未核准的文章無法公開 |
@@ -90,6 +92,7 @@ npm run dev
 ├── src/
 │   ├── content/articles/   已核准、會公開的文章
 │   ├── content/figures/    已公開文章使用的插圖（SVG）
+│   ├── content/notes/      已核准、會公開的閱讀筆記
 │   ├── config/             網站名稱、分類、文章架構與網址設定
 │   ├── pages/              各個頁面
 │   ├── layouts/            頁面與文章版型
@@ -97,7 +100,7 @@ npm run dev
 │   ├── lib/                發布規則、文章檢查、搜尋與 QR code
 │   ├── scripts/            在瀏覽器執行的程式，只有搜尋與分享
 │   └── styles/             色彩、字級、間距與元件樣式
-├── templates/              新文章的模板
+├── templates/              新文章與閱讀筆記的模板
 ├── scripts/                文章管理與檢查指令
 ├── tests/                  自動化測試
 ├── docs/                   操作教學

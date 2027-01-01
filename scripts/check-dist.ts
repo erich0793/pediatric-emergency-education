@@ -9,7 +9,8 @@
  * 4. 每張 QR code 都能掃描，而且直接指向該篇文章。
  * 5. 一頁單張沒有遺漏任何一項就醫警訊。
  * 6. 每篇文章的插圖和原稿相同，一張不多、一張不少。
- * 7. 沒有載入任何第三方資源。
+ * 7. 閱讀筆記只出現在自己的頁面、首頁與 Sitemap；沒有公開的筆記時，完全沒有這個區塊。
+ * 8. 沒有載入任何第三方資源。
  */
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -26,12 +27,19 @@ import {
 import { resolveDeployment } from '../src/config/deployment.ts';
 import { site } from '../src/config/site.ts';
 import { extractPassages, listSections } from '../src/lib/articles/body-rules.ts';
-import { scanArticles, type ScannedArticle } from '../src/lib/articles/scan.ts';
-import { isPublishable } from '../src/lib/articles/schema.ts';
+import {
+  scanArticles,
+  scanNotes,
+  type Scanned,
+  type ScannedArticle,
+  type ScannedNote,
+} from '../src/lib/articles/scan.ts';
+import { isPublishable, type Article } from '../src/lib/articles/schema.ts';
 import { groupBySymptom } from '../src/lib/articles/symptoms.ts';
 import { splitCitations } from '../src/lib/markdown/citations.ts';
 import { findFigures } from '../src/lib/markdown/figures.ts';
 import { parseMarkdown } from '../src/lib/markdown/parse.ts';
+import type { Note } from '../src/lib/notes/schema.ts';
 import type { SearchDocument } from '../src/lib/search.ts';
 import { root } from './lib/git.ts';
 import { report } from './lib/report.ts';
@@ -65,25 +73,28 @@ export async function findDistProblems(
   const { site: origin, base } = resolveDeployment();
   const home = origin + (base === '/' ? '/' : `${base}/`);
 
-  const { articles: all } = await scanArticles(root, [
-    ...new Set(Object.values(contentModes).flatMap(({ sources }) => [...sources])),
+  const modes = Object.values(contentModes);
+  const [{ articles: allArticles }, { articles: allNotes }] = await Promise.all([
+    scanArticles(root, [...new Set(modes.flatMap(({ sources }) => [...sources]))]),
+    scanNotes(root, [...new Set(modes.flatMap(({ notes }) => [...notes]))]),
   ]);
-  const sources: readonly string[] = contentModes[mode].sources;
-  const published = all.filter(
-    ({ file, data }) => sources.includes(path.posix.dirname(file)) && isPublishable(data),
-  );
-  const hidden = all.filter((article) => !published.includes(article));
+  const folders: readonly string[] = [...contentModes[mode].sources, ...contentModes[mode].notes];
+  const isPublished = ({ file, data }: Scanned<Article | Note>) =>
+    folders.includes(path.posix.dirname(file)) && isPublishable(data);
+  const published = allArticles.filter(isPublished);
+  const notes = allNotes.filter(isPublished);
+  const hidden = [...allArticles, ...allNotes].filter((entry) => !isPublished(entry));
 
   const output = await readOutput(directory);
   if (output.files.size === 0) return [`找不到建置結果：${directory}，請先執行建置`];
 
   return [
-    ...checkFiles(output, published),
-    ...checkLeaks(output, published, hidden),
+    ...checkFiles(output, published, notes),
+    ...checkLeaks(output, published, notes, hidden),
     ...[...output.text]
       .filter(([file]) => file.endsWith('.html'))
       .flatMap(([file, html]) => checkPage(output, file, html, home, mode)),
-    ...checkLists(output, published, home, base),
+    ...checkLists(output, published, notes, home, base),
     ...checkPrintPages(output, published),
     ...(await checkQrCodes(output, published, home)),
   ];
@@ -110,12 +121,22 @@ function symptomPages(published: ScannedArticle[]): string[] {
     .map(({ route }) => route.slice(1));
 }
 
+/** 閱讀筆記的列表與單篇；沒有公開的筆記時，連列表也不存在 */
+function notePages(notes: ScannedNote[]): string[] {
+  return notes.length > 0 ? ['notes/', ...notes.map(({ data }) => `notes/${data.slug}/`)] : [];
+}
+
 /** 該有的檔案都有，文章與 QR code 的數量剛好相符 */
-function checkFiles({ files }: Output, published: ScannedArticle[]): string[] {
+function checkFiles(
+  { files }: Output,
+  published: ScannedArticle[],
+  notes: ScannedNote[],
+): string[] {
   const expected = new Set([
     ...requiredFiles,
     ...[...staticPages, ...printPages].map((page) => `${page}index.html`),
-    ...symptomPages(published).map((page) => `${page}index.html`),
+    ...[...symptomPages(published), ...notePages(notes)].map((page) => `${page}index.html`),
+    ...notes.flatMap(({ data }) => data.aliases.map((slug) => `notes/${slug}/index.html`)),
     ...published.flatMap(({ data }) => [
       `qr/${data.slug}.png`,
       `articles/${data.slug}/handout/index.html`,
@@ -136,23 +157,22 @@ function checkFiles({ files }: Output, published: ScannedArticle[]): string[] {
 function checkLeaks(
   { text }: Output,
   published: ScannedArticle[],
-  hidden: ScannedArticle[],
+  notes: ScannedNote[],
+  hidden: Scanned<Article | Note>[],
 ): string[] {
-  const allowed = new Set(published.flatMap(sentences));
-  const allowedSlugs = new Set(published.flatMap(({ data }) => [data.slug, ...data.aliases]));
+  const allowed = new Set([...published, ...notes].flatMap(sentences));
+  const allowedAddresses = new Set([...published, ...notes].flatMap(addressesOf));
   const problems: string[] = [];
-  const pages = symptomPages(published);
 
   for (const [file, content] of text) {
-    // 症狀代號可能和未公開文章的 slug 相同，例如 /symptoms/fever/，比對網址前要先排除
-    const addresses = pages.reduce((rest, page) => rest.replaceAll(`/${page}`, ''), content);
     for (const mark of [REVIEW_WATERMARK, '【待審稿】', '【待填寫']) {
       if (content.includes(mark)) problems.push(`${file} 含有審稿專用文字「${mark}」`);
     }
     for (const article of hidden) {
-      const { slug } = article.data;
       const leaked =
-        (!allowedSlugs.has(slug) && addresses.includes(`/${slug}/`)) ||
+        addressesOf(article).some(
+          (address) => !allowedAddresses.has(address) && content.includes(address),
+        ) ||
         sentences(article).some((sentence) => !allowed.has(sentence) && content.includes(sentence));
       if (leaked) problems.push(`${file} 含有未核准文章的內容：${article.file}`);
     }
@@ -160,10 +180,16 @@ function checkLeaks(
   return problems;
 }
 
+/** 包含舊網址。一定要加上資料夾，因為文章、筆記與症狀頁的代號可能相同 */
+function addressesOf({ data }: Scanned<Article | Note>): string[] {
+  const folder = 'book' in data ? 'notes' : 'articles';
+  return [data.slug, ...data.aliases].map((slug) => `${folder}/${slug}/`);
+}
+
 /** 文章中足以辨識出處的句子（12 個字以上），包含插圖的替代文字與圖說 */
-function sentences({ data, body }: ScannedArticle): string[] {
+function sentences({ data, body }: Scanned<Article | Note>): string[] {
   const tree = parseMarkdown(body);
-  const found = [data.summary, data.scopeNote, ...data.keyPoints];
+  const found = [data.summary, ...('book' in data ? [data.title] : [data.scopeNote, ...data.keyPoints])];
   visit(tree, 'image', ({ alt, title }) => void found.push(alt ?? '', title ?? ''));
   visit(tree, 'text', (node) => {
     for (const part of splitCitations(node.value)) {
@@ -254,10 +280,14 @@ function checkLink(
   return null;
 }
 
-/** Sitemap、RSS、搜尋索引、症狀入口與文章頁都只包含已核准的文章，一篇不多、一篇不少 */
+/**
+ * Sitemap、RSS、搜尋索引、症狀入口與文章頁都只包含已核准的文章，一篇不多、一篇不少。
+ * 閱讀筆記只出現在 Sitemap、筆記列表與首頁，不會混進疾病的搜尋與 RSS。
+ */
 function checkLists(
   output: Output,
   published: ScannedArticle[],
+  notes: ScannedNote[],
   home: string,
   base: string,
 ): string[] {
@@ -280,7 +310,7 @@ function checkLists(
   compare(
     'sitemap.xml',
     tags('sitemap.xml', 'loc'),
-    [...staticPages, ...symptomPages(published), ...routes].map((route) => home + route),
+    [...staticPages, ...symptomPages(published), ...routes, ...notePages(notes)].map((route) => home + route),
   );
   compare('rss.xml', tags('rss.xml', 'link'), ['', ...routes].map((route) => home + route));
 
@@ -290,6 +320,7 @@ function checkLists(
   // 同時比對文字與連結：未公開文章的症狀不可以出現，也不可以連到別篇文章
   const links = (file: string, pattern: RegExp) =>
     [...(text.get(file) ?? '').matchAll(pattern)].map(([, href, label = '']) => `${label.trim()} ${href}`.trim());
+  const cardLinks = (file: string) => links(file, /<h[23] class="card__title">\s*<a href="([^"]*)"/g);
   const groups = groupBySymptom(published);
   compare(
     'index.html 的症狀入口',
@@ -301,10 +332,13 @@ function checkLists(
     const file = `${route.slice(1)}index.html`;
     compare(
       file,
-      links(file, /<h3 class="card__title">\s*<a href="([^"]*)"/g),
+      cardLinks(file),
       articles.map(({ data }) => `${prefix}/articles/${data.slug}/`),
     );
   }
+
+  const noteLinks = notes.map(({ data }) => `${prefix}/notes/${data.slug}/`);
+  if (notes.length > 0) compare('notes/index.html', cardLinks('notes/index.html'), noteLinks);
 
   const resultLinks = index.flatMap(({ questions, passages }) =>
     [...questions, ...passages].map(({ url }) => url),

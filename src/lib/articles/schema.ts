@@ -20,7 +20,7 @@ export const reviewStatusLabels: Record<ReviewStatus, string> = {
   archived: '已封存',
 };
 
-const text = (label: string) =>
+export const text = (label: string) =>
   z.string({ error: `${label}必須是文字` }).trim().min(1, `${label}不可空白`);
 
 const slug = z
@@ -82,19 +82,87 @@ export const referenceSchema = z
 
 export type Reference = z.output<typeof referenceSchema>;
 
+/**
+ * 每一篇可以公開的內容都需要的欄位，疾病文章與閱讀筆記共用。
+ * 審核與發布的規則因此完全相同，見下方的 checkPublishing 與 isPublishable。
+ */
+export const publishingFields = {
+  /** 網址代號，疾病文章的代號會印在 QR code 上，發布後請勿更改 */
+  slug,
+  /** 改過網址時，把舊的 slug 留在這裡，舊 QR code 才能轉到新網址 */
+  aliases: z.array(slug).default([]),
+  summary: text('一句話摘要').max(90, '一句話摘要請控制在 90 字以內'),
+
+  author: publicName,
+  createdAt: isoDate,
+  updatedAt: isoDate,
+  version: z
+    .string({ error: 'version 必須是文字，例如 1.0.0' })
+    .regex(/^\d+\.\d+\.\d+$/, 'version 必須是三段數字，例如 1.0.0'),
+
+  reviewStatus: z.enum(REVIEW_STATUSES, {
+    error: `reviewStatus 只能是 ${REVIEW_STATUSES.join('、')}`,
+  }),
+  reviewedAt: isoDate.nullable(),
+  reviewer: publicName.nullable(),
+  published: z.boolean({ error: 'published 必須是 true 或 false' }),
+};
+
+type PublishingData = z.output<z.ZodObject<typeof publishingFields>> & { references: Reference[] };
+
+/** 審核狀態、日期與參考資料是否互相符合 */
+export function checkPublishing(entry: PublishingData, context: z.RefinementCtx) {
+  const fail = (path: string, message: string) =>
+    context.addIssue({ code: 'custom', path: [path], message });
+
+  if (entry.updatedAt < entry.createdAt) {
+    fail('updatedAt', '更新日期不可早於建立日期');
+  }
+
+  const ids = entry.references.map((reference) => reference.id);
+  const repeatedIds = ids.filter((id, index) => ids.indexOf(id) !== index);
+  if (repeatedIds.length > 0) {
+    fail('references', `參考資料 id 重複：${[...new Set(repeatedIds)].join('、')}`);
+  }
+
+  if (entry.aliases.includes(entry.slug)) {
+    fail('aliases', 'aliases 不可包含目前的 slug');
+  }
+
+  if (entry.reviewStatus === 'approved') {
+    if (!entry.reviewer) fail('reviewer', '已核准的文章必須填寫審閱者');
+    if (!entry.reviewedAt) fail('reviewedAt', '已核准的文章必須填寫審閱日期');
+    if (entry.reviewedAt && entry.reviewedAt < entry.updatedAt) {
+      fail('reviewedAt', '文章在審閱之後又修改過，必須重新審閱才能維持 approved');
+    }
+    const unverified = entry.references.filter((reference) => !reference.verified);
+    if (unverified.length > 0) {
+      fail(
+        'references',
+        `仍有待查證的參考資料，不可核准：${unverified.map((item) => item.id).join('、')}`,
+      );
+    }
+  }
+
+  if (entry.reviewStatus === 'draft' || entry.reviewStatus === 'pending_review') {
+    if (entry.published) {
+      fail('published', `狀態是 ${entry.reviewStatus}，published 必須是 false`);
+    }
+    if (entry.reviewedAt || entry.reviewer) {
+      fail('reviewedAt', '尚未核准的文章，reviewedAt 與 reviewer 必須是 null');
+    }
+  }
+}
+
 export const articleSchema = z
   .strictObject({
+    ...publishingFields,
     title: text('中文病名'),
     englishTitle: text('英文病名'),
-    /** 文章網址，會印在 QR code 上，發布後請勿更改 */
-    slug,
-    /** 改過網址時，把舊的 slug 留在這裡，舊 QR code 才能轉到新網址 */
-    aliases: z.array(slug).default([]),
     /** 文章類型，決定大標題的規則，見 src/config/article-sections.ts */
     kind: z
       .enum(articleKinds, { error: `kind 只能是 ${articleKinds.join('、')}` })
       .default('disease'),
-    summary: text('一句話摘要').max(90, '一句話摘要請控制在 90 字以內'),
     category: z.enum(categoryIds, { error: `category 只能是 ${categoryIds.join('、')}` }),
     tags: z.array(text('標籤')).min(1, '至少需要一個標籤'),
     /** 家長可能會搜尋的說法與同義詞，例如「狗吠聲」 */
@@ -116,71 +184,16 @@ export const articleSchema = z
     /** 為未來的多語言版本預留，目前只有繁體中文 */
     language: z.literal('zh-Hant').default('zh-Hant'),
 
-    author: publicName,
-    createdAt: isoDate,
-    updatedAt: isoDate,
-    version: z
-      .string({ error: 'version 必須是文字，例如 1.0.0' })
-      .regex(/^\d+\.\d+\.\d+$/, 'version 必須是三段數字，例如 1.0.0'),
-
-    reviewStatus: z.enum(REVIEW_STATUSES, {
-      error: `reviewStatus 只能是 ${REVIEW_STATUSES.join('、')}`,
-    }),
-    reviewedAt: isoDate.nullable(),
-    reviewer: publicName.nullable(),
-    published: z.boolean({ error: 'published 必須是 true 或 false' }),
-
     references: z.array(referenceSchema).min(1, '至少需要一筆參考資料'),
   })
-  .superRefine((article, context) => {
-    const fail = (path: string, message: string) =>
-      context.addIssue({ code: 'custom', path: [path], message });
-
-    if (article.updatedAt < article.createdAt) {
-      fail('updatedAt', '更新日期不可早於建立日期');
-    }
-
-    const ids = article.references.map((reference) => reference.id);
-    const repeatedIds = ids.filter((id, index) => ids.indexOf(id) !== index);
-    if (repeatedIds.length > 0) {
-      fail('references', `參考資料 id 重複：${[...new Set(repeatedIds)].join('、')}`);
-    }
-
-    if (article.aliases.includes(article.slug)) {
-      fail('aliases', 'aliases 不可包含目前的 slug');
-    }
-
-    if (article.reviewStatus === 'approved') {
-      if (!article.reviewer) fail('reviewer', '已核准的文章必須填寫審閱者');
-      if (!article.reviewedAt) fail('reviewedAt', '已核准的文章必須填寫審閱日期');
-      if (article.reviewedAt && article.reviewedAt < article.updatedAt) {
-        fail('reviewedAt', '文章在審閱之後又修改過，必須重新審閱才能維持 approved');
-      }
-      const unverified = article.references.filter((reference) => !reference.verified);
-      if (unverified.length > 0) {
-        fail(
-          'references',
-          `仍有待查證的參考資料，不可核准：${unverified.map((item) => item.id).join('、')}`,
-        );
-      }
-    }
-
-    if (article.reviewStatus === 'draft' || article.reviewStatus === 'pending_review') {
-      if (article.published) {
-        fail('published', `狀態是 ${article.reviewStatus}，published 必須是 false`);
-      }
-      if (article.reviewedAt || article.reviewer) {
-        fail('reviewedAt', '尚未核准的文章，reviewedAt 與 reviewer 必須是 null');
-      }
-    }
-  });
+  .superRefine(checkPublishing);
 
 export type Article = z.output<typeof articleSchema>;
 
 /**
  * 發布規則（唯一定義）
  *
- * 必須同時符合「已核准」與「已設定發布」，文章才會出現在正式網站。
+ * 必須同時符合「已核准」與「已設定發布」，文章與閱讀筆記才會出現在正式網站。
  */
 export function isPublishable(
   article: Pick<Article, 'reviewStatus' | 'published'>,

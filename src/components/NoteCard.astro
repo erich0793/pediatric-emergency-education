@@ -1,0 +1,24 @@
+---
+import type { NoteEntry } from '../lib/articles/published.ts';
+import { formatShortDate } from '../lib/format.ts';
+import { noteRoute, toPath } from '../lib/url.ts';
+
+interface Props {
+  note: NoteEntry;
+  /** 卡片標題的層級，要接在上一層標題之後 */
+  heading: 'h2' | 'h3';
+}
+
+const { note, heading: Heading } = Astro.props;
+const { data } = note;
+---
+
+<article class="card">
+  <Heading class="card__title">
+    <a href={toPath(noteRoute(data.slug))}>{data.title}</a>
+  </Heading>
+  <p>{data.summary}</p>
+  <p class="card__meta">
+    {!data.title.includes(data.book.title) && `《${data.book.title}》・`}最後更新 {formatShortDate(data.updatedAt)}
+  </p>
+</article>

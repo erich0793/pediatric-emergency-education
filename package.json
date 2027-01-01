@@ -13,6 +13,7 @@
     "build": "astro build --force",
     "preview": "node scripts/serve.ts",
     "article": "node scripts/article.ts",
+    "note": "node scripts/article.ts --note",
     "images": "node scripts/build-images.ts",
     "check": "npm run check:types && npm run check:content && npm run check:history && npm run check:sensitive && npm run test:unit",
     "check:types": "astro check",

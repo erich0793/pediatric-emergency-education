@@ -20,6 +20,7 @@
 
 - 開始前先讀：[內容撰寫指南](CONTENT_GUIDE.md)、[醫學內容審核流程](MEDICAL_REVIEW.md)。
 - 新增或修改文章：`npm run article new`、`npm run article revise <slug>`，完成後執行 `npm run check:drafts`。
+- 閱讀筆記的草稿與核准規則和文章相同，做法見[新增閱讀筆記](docs/add-note.md)。心得只能來自 Erich醫師，不可代寫或補上沒有讀過的書中內容。
 - 雲端環境結束後，`private/` 會消失。修改草稿後，要把檔案交給 Erich醫師保存，或存到指定的私人 repository。
 - 提交前執行 `npm run check`；修改畫面或互動時，再執行 `npm run test:e2e`；修改發布規則或建置流程時，再執行 `npm run test:build`。
 - 在 AI 環境執行 `npm run dev` 會改為背景執行，用 `npx astro dev stop` 結束。

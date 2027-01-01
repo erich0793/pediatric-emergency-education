@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { readFile, readdir, writeFile } from 'node:fs/promises';
+import { readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { afterAll, describe, expect, test } from 'vitest';
 import { approvalStatement, setFields } from '../../scripts/article.ts';
@@ -20,6 +20,9 @@ async function project(articles: Record<string, string>) {
 
 const fixture = (name: string) =>
   readFile(new URL(`../fixtures/articles/${name}.md`, import.meta.url), 'utf8');
+
+const noteFixture = (name: string) =>
+  readFile(new URL(`../fixtures/notes/${name}.md`, import.meta.url), 'utf8');
 
 const rename = (source: string, slug: string, fields: Record<string, string> = {}) =>
   setFields(source, { slug, aliases: '[]', ...fields });
@@ -202,5 +205,47 @@ describe.concurrent('發布閘門', () => {
     const blocked = await build();
     expect(blocked.code).not.toBe(0);
     expect(blocked.output).toContain('unused.svg');
+  });
+
+  test('閱讀筆記：核准前完全不存在，核准後只出現在自己的頁面、首頁、頁尾與 Sitemap', async () => {
+    const pending = (await noteFixture('hidden-note')).replaceAll('UNAPPROVED-SENTINEL', '');
+    const draft = 'private/notes/flow.md';
+    const online = 'src/content/notes/flow.md';
+    const { directory, build, script } = await project({
+      [draft]: rename(pending, 'flow'),
+      // 公開資料夾混入待審稿時也不會輸出
+      'src/content/notes/leaked.md': rename(await noteFixture('hidden-note'), 'leaked'),
+    });
+    const dist = path.join(directory, 'dist');
+
+    expect((await build()).output).toContain('共 1 篇閱讀筆記，本次輸出 0 篇');
+    expect(existsSync(path.join(dist, 'notes'))).toBe(false);
+    expect(await readAll(dist)).not.toMatch(/閱讀筆記|隱藏筆記|UNAPPROVED-SENTINEL/);
+    const check = await script('check-content');
+    expect(check.code).toBe(1);
+    expect(check.output).toContain('src/content/notes/leaked.md');
+
+    await rm(path.join(directory, 'src/content/notes/leaked.md'));
+    expect((await script('article', ['--note', 'approve', 'flow'], '同意\n')).code).toBe(1);
+    expect(existsSync(path.join(directory, online))).toBe(false);
+    const statement = `${approvalStatement('隱藏筆記', '1.0.0')}\n`;
+    const approved = await script('article', ['--note', 'approve', 'flow'], statement);
+    expect(approved.output).toContain('書籍：《另一本不存在的書》');
+    expect(approved.code).toBe(0);
+    expect(existsSync(path.join(directory, draft))).toBe(false);
+
+    expect((await build()).output).toContain('共 1 篇閱讀筆記，本次輸出 1 篇');
+    const files = (await readdir(dist, { recursive: true })).filter((file) => /\.(?:html|xml|json)$/.test(file));
+    const mentioning: string[] = [];
+    for (const file of files) {
+      if ((await readFile(path.join(dist, file), 'utf8')).includes('/notes/flow/')) mentioning.push(file);
+    }
+    expect(mentioning.sort()).toEqual(['index.html', 'notes/flow/index.html', 'notes/index.html', 'sitemap.xml']);
+    expect(await readFile(path.join(dist, 'about/index.html'), 'utf8')).toContain('/notes/"');
+
+    // 修改時舊版仍然在線上
+    expect((await script('article', ['--note', 'revise', 'flow'])).code).toBe(0);
+    expect(await readFile(path.join(directory, draft), 'utf8')).toMatch(/version: 1\.1\.0\nreviewStatus: pending_review/);
+    expect(await readFile(path.join(directory, online), 'utf8')).toContain('version: 1.0.0');
   });
 });

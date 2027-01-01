@@ -12,6 +12,8 @@ const pages = [
   ['一頁單張', 'articles/sample-approved/handout/'],
   ['一頁單張（三種就醫等級）', 'articles/sample-second/handout/'],
   ['QR code 總覽', 'qr-sheet/'],
+  ['閱讀筆記列表', 'notes/'],
+  ['閱讀筆記', 'notes/sample-note/'],
   ['關於', 'about/'],
   ['使用聲明', 'disclaimer/'],
   ['隱私說明', 'privacy/'],
@@ -65,6 +67,22 @@ test('首頁與疾病列表先提醒緊急時撥打 119，搜尋欄也在第一�
     await expect(page.getByText('請立即撥打 119，或前往最近的急診。')).toBeInViewport({ ratio: 1 });
     await expect(page.getByLabel('搜尋疾病或症狀')).toBeInViewport({ ratio: 1 });
   }
+});
+
+test('閱讀筆記從首頁與頁尾進入，說明不是疾病衛教，也不會出現在疾病搜尋', async ({ page }) => {
+  await page.goto('./');
+  await page.getByLabel('搜尋疾病或症狀').fill('不存在的書');
+  await expect(page.getByRole('status')).toContainText('找不到「不存在的書」');
+
+  await page.getByRole('link', { name: '範例筆記：一本不存在的書' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('範例筆記：一本不存在的書');
+  await expect(page.getByText('不是疾病衛教或醫療建議')).toBeVisible();
+  await expect(page.getByRole('link', { name: '參考資料 1' })).toHaveAttribute('href', '#ref-1');
+
+  await page.getByRole('contentinfo').getByRole('link', { name: '閱讀筆記' }).click();
+  await expect(page).toHaveURL(/\/notes\/$/);
+  await page.goto('notes/sample-old-note/');
+  await expect(page).toHaveURL(/\/notes\/sample-note\/$/);
 });
 
 function horizontalOverflow(page: Page): Promise<number> {
